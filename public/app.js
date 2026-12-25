@@ -66,8 +66,7 @@ function setMessage(text, type = '') {
 
 function setBusy(busy, label = 'Read both sides with AI') {
   state.busy = busy;
-  $('#scanButton').disabled = busy;
-  $('#scanButton').textContent = busy ? 'Reading…' : label;
+  $('#previewMeta').textContent = busy ? 'AI is reading both sides…' : label;
 }
 
 function readAsDataUrl(file) {
@@ -108,8 +107,9 @@ function renderSidePreview() {
   `).join('');
   $('#previewBox').classList.toggle('hidden', !visible.length);
   $('#previewName').textContent = visible.length === 2 ? 'Both Mulkiya sides captured' : `${visible.length} of 2 sides ready`;
-  $('#previewMeta').textContent = visible.length === 2 ? 'Ready for AI reading' : 'Add the missing side before scanning';
-  $('#scanButton').disabled = state.busy || visible.length !== 2;
+  $('#previewMeta').textContent = visible.length === 2
+    ? (state.busy ? 'AI is reading both sides…' : 'AI reading starts automatically')
+    : 'Add the missing side to start automatic reading';
 }
 
 async function pickFiles(fileList) {
@@ -119,7 +119,8 @@ async function pickFiles(fileList) {
     state.backFile = files[0];
     state.backDataUrl = await readAsDataUrl(files[0]);
     renderSidePreview();
-    setMessage('Both sides are ready. Read them together with AI.');
+    setMessage('Both sides are ready. Starting automatic AI reading…', 'success');
+    await scanMulkia();
     return;
   }
   state.frontFile = files[0];
@@ -131,9 +132,12 @@ async function pickFiles(fileList) {
     state.backDataUrl = await readAsDataUrl(files[1]);
   }
   renderSidePreview();
-  setMessage(files.length === 2
-    ? 'Both sides are ready. Read them together with AI.'
-    : 'Select the back side too, then read both sides with AI.');
+  if (files.length === 2) {
+    setMessage('Both sides are ready. Starting automatic AI reading…', 'success');
+    await scanMulkia();
+  } else {
+    setMessage('Select the back side too. AI will start automatically after that.');
+  }
 }
 
 async function scanMulkia() {
@@ -336,6 +340,7 @@ async function captureCurrentSide(force = false) {
   }
   state.cameraBusy = true;
   const side = state.cameraSide;
+  $('#captureSideButton').classList.add('hidden');
   setSideImage(side, captureVideoFrame(), `mulkia-${side}.jpg`);
   state.cameraStableAt = 0;
   state.previousFrame = null;
@@ -364,6 +369,7 @@ function watchCamera() {
   $('#cameraQuality').style.width = `${metric.score}%`;
   const now = performance.now();
   if (metric.ready) {
+    $('#captureSideButton').classList.remove('hidden');
     if (!state.cameraStableAt) state.cameraStableAt = now;
     const progress = Math.min(100, ((now - state.cameraStableAt) / 1200) * 100);
     $('#cameraQuality').style.width = `${Math.max(metric.score, progress)}%`;
@@ -372,6 +378,7 @@ function watchCamera() {
       : 'Card detected. Hold still for automatic capture.';
     if (now - state.cameraStableAt >= 1200) captureCurrentSide();
   } else {
+    $('#captureSideButton').classList.add('hidden');
     state.cameraStableAt = 0;
     $('#cameraHint').textContent = 'Fit all four corners inside the guide.';
   }
@@ -391,6 +398,8 @@ async function startCamera() {
   updateCameraSteps();
   $('#dropzone').classList.add('hidden');
   $('#cameraPanel').classList.remove('hidden');
+  $('#manualButton').classList.add('hidden');
+  $('#captureSideButton').classList.add('hidden');
   $('#cameraHint').textContent = 'Opening rear camera…';
   try {
     state.cameraStream = await navigator.mediaDevices.getUserMedia({
@@ -407,8 +416,9 @@ async function startCamera() {
     watchCamera();
   } catch {
     stopCamera();
-    $('#cameraHint').textContent = 'Camera access was blocked. Use Upload both sides instead.';
-    setMessage('Allow camera access or upload the front and back images manually.', 'error');
+    closeCamera();
+    $('#manualButton').classList.remove('hidden');
+    setMessage('Camera access was blocked. Manual upload is available as a fallback.', 'error');
   }
 }
 
@@ -416,6 +426,7 @@ function closeCamera() {
   stopCamera();
   $('#cameraPanel').classList.add('hidden');
   $('#dropzone').classList.remove('hidden');
+  $('#captureSideButton').classList.add('hidden');
 }
 
 function detailValue(value) {
@@ -597,6 +608,7 @@ function resetIntake() {
   state.previousFrame = null;
   state.previousProbe = null;
   $('#manualInput').value = '';
+  $('#manualButton').classList.add('hidden');
   $('#sidePreview').innerHTML = '';
   $('#previewBox').classList.add('hidden');
   $('#cameraPanel').classList.add('hidden');
@@ -612,7 +624,6 @@ $('#manualButton').addEventListener('click', () => $('#manualInput').click());
 $('#startCamera').addEventListener('click', startCamera);
 $('#closeCamera').addEventListener('click', closeCamera);
 $('#captureSideButton').addEventListener('click', () => captureCurrentSide(true));
-$('#scanButton').addEventListener('click', scanMulkia);
 $('#saveButton').addEventListener('click', saveToCrm);
 $('#rescanButton').addEventListener('click', resetIntake);
 $('#newIntakeTop').addEventListener('click', resetIntake);
