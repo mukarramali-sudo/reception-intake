@@ -1,0 +1,151 @@
+const VISION_BASE_URL = (process.env.VISION_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
+const VISION_MODEL = process.env.VISION_MODEL || 'gpt-4o-mini';
+
+const SYSTEM_PROMPT = `
+You extract structured data from UAE vehicle registration cards called a Mulkiya.
+Return only valid JSON. Never use markdown fences or commentary.
+Do not guess. Use null when a value is not visible or is uncertain.
+Arabic names and emirates may be transliterated into English, but preserve Arabic text
+when it is clearly legible. Keep rawText short.
+`;
+
+const MULKIYA_PROMPT = `
+Read this UAE vehicle registration card and return exactly this shape:
+{
+  "plate": {
+    "number": string|null,
+    "code": string|null,
+    "emirate": string|null,
+    "category": string|null
+  },
+  "owner": {
+    "nameEn": string|null,
+    "nameAr": string|null,
+    "trafficFileNo": string|null
+  },
+  "vehicle": {
+    "make": string|null,
+    "model": string|null,
+    "year": number|null,
+    "color": string|null,
+    "bodyType": string|null,
+    "vin": string|null,
+    "engineNo": string|null,
+    "chassisNo": string|null
+  },
+  "registration": {
+    "issueDate": string|null,
+    "expiryDate": string|null,
+    "registrationNo": string|null
+  },
+  "confidence": number|null,
+  "rawText": string
+}
+
+Rules:
+- Separate the plate code from the plate number.
+- UAE emirates include Dubai, Abu Dhabi, Sharjah, Ajman, Umm Al Quwain,
+  Fujairah, and Ras Al Khaimah.
+- A VIN/chassis number should only be returned when it is legible.
+- Dates should use YYYY-MM-DD when unambiguous.
+`;
+
+function objectOrEmpty(value) {
+  return value && typeof value === 'object' ? value : {};
+}
+
+async function callVision(dataUrl) {
+  if (!process.env.VISION_API_KEY) {
+    const error = new Error('VISION_API_KEY is not configured.');
+    error.status = 503;
+    throw error;
+  }
+
+  const response = await fetch(`${VISION_BASE_URL}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${process.env.VISION_API_KEY}`,
+    },
+    body: JSON.stringify({
+      model: VISION_MODEL,
+      temperature: 0,
+      max_tokens: 1400,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: SYSTEM_PROMPT },
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: MULKIYA_PROMPT },
+            { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } },
+          ],
+        },
+      ],
+    }),
+  });
+
+  const body = await response.text();
+  if (!response.ok) {
+    const error = new Error(`Vision API error (${response.status}).`);
+    error.status = 502;
+    error.details = body.slice(0, 500);
+    throw error;
+  }
+
+  let parsed;
+  try {
+    const json = JSON.parse(body);
+    const content = json.choices?.[0]?.message?.content;
+    parsed = typeof content === 'string' ? JSON.parse(content) : content;
+  } catch {
+    const error = new Error('The vision model did not return valid JSON.');
+    error.status = 502;
+    throw error;
+  }
+
+  return objectOrEmpty(parsed);
+}
+
+async function extractMulkia(dataUrl) {
+  const raw = await callVision(dataUrl);
+  const plate = objectOrEmpty(raw.plate);
+  const owner = objectOrEmpty(raw.owner);
+  const vehicle = objectOrEmpty(raw.vehicle);
+  const registration = objectOrEmpty(raw.registration);
+
+  return {
+    mode: 'mulkia',
+    plate: {
+      number: plate.number || null,
+      code: plate.code || null,
+      emirate: plate.emirate || null,
+      category: plate.category || null,
+    },
+    owner: {
+      nameEn: owner.nameEn || null,
+      nameAr: owner.nameAr || null,
+      trafficFileNo: owner.trafficFileNo || null,
+    },
+    vehicle: {
+      make: vehicle.make || null,
+      model: vehicle.model || null,
+      year: vehicle.year || null,
+      color: vehicle.color || null,
+      bodyType: vehicle.bodyType || null,
+      vin: vehicle.vin || null,
+      engineNo: vehicle.engineNo || null,
+      chassisNo: vehicle.chassisNo || null,
+    },
+    registration: {
+      issueDate: registration.issueDate || null,
+      expiryDate: registration.expiryDate || null,
+      registrationNo: registration.registrationNo || null,
+    },
+    confidence: typeof raw.confidence === 'number' ? raw.confidence : null,
+    rawText: typeof raw.rawText === 'string' ? raw.rawText : '',
+    meta: { model: VISION_MODEL, providerBaseUrl: VISION_BASE_URL },
+  };
+}
+
+module.exports = { extractMulkia };

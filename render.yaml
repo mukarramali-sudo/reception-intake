@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: reception-intake
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: VISION_API_KEY
+        sync: false
+      - key: VISION_BASE_URL
+        value: https://openrouter.ai/api/v1
+      - key: VISION_MODEL
+        value: openai/gpt-4o-mini

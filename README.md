@@ -1,0 +1,45 @@
+# Reception Intake
+
+A separate reception-facing intake project for UAE vehicle registration cards (Mulkiya).
+
+## What it does
+
+1. Reception captures or uploads a Mulkiya image.
+2. The vision model extracts the registration and vehicle details into a private reception record.
+3. Reception can move the record through:
+   - **Mulkiya scanned**
+   - **Saved to CRM**
+   - **With driver for photos**
+   - **Job created**
+4. The customer display shows only:
+   - Emirate / city
+   - Plate logo with plate code and number
+   - Vehicle make and model
+   - The current process stage
+
+Owner name, VIN, traffic file number, dates, and other registration fields never appear on the customer endpoint or customer display.
+
+## Run locally
+
+```bash
+cd reception-intake
+npm install
+set VISION_API_KEY=your_key_here
+npm start
+```
+
+Open `http://localhost:3030`.
+
+The server uses an OpenAI-compatible vision endpoint. For OpenRouter, set:
+
+```text
+VISION_BASE_URL=https://openrouter.ai/api/v1
+VISION_MODEL=your-vision-model
+VISION_API_KEY=your_key_here
+```
+
+The API key must stay on the server. Card images are held in memory during analysis and are not written to disk by this project. Workflow records are stored in `data/intakes.json` for this prototype; use a private database before production.
+
+## Public deployment
+
+The included `render.yaml` creates a free Node web service. Connect this folder to a private or public GitHub repository in Render, then set `VISION_API_KEY` in the Render environment. Never commit the key to the repository.
