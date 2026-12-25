@@ -114,6 +114,13 @@ function renderSidePreview() {
 async function pickFiles(fileList) {
   const files = [...fileList].filter(Boolean).slice(0, 2);
   if (!files.length) return;
+  if (files.length === 1 && state.frontDataUrl && !state.backDataUrl) {
+    state.backFile = files[0];
+    state.backDataUrl = await readAsDataUrl(files[0]);
+    renderSidePreview();
+    setMessage('Both sides are ready. Read them together with AI.');
+    return;
+  }
   state.frontFile = files[0];
   state.frontDataUrl = await readAsDataUrl(files[0]);
   state.backFile = null;
