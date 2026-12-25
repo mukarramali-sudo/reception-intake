@@ -17,8 +17,24 @@ const esc = (value) => String(value ?? '—')
 async function request(url, options) {
   const response = await fetch(url, options);
   const body = await response.json().catch(() => ({}));
+  if (response.status === 401) {
+    const next = `${location.pathname}${location.search}`;
+    location.replace(`/login?next=${encodeURIComponent(next)}`);
+    throw new Error('Reception login required.');
+  }
   if (!response.ok) throw new Error(body.error || 'Something went wrong.');
   return body;
+}
+
+async function ensureSession() {
+  const response = await fetch('/api/session', { credentials: 'same-origin' });
+  const session = await response.json().catch(() => ({}));
+  if (!response.ok || !session.authenticated) {
+    const next = `${location.pathname}${location.search}`;
+    location.replace(`/login?next=${encodeURIComponent(next)}`);
+    return false;
+  }
+  return true;
 }
 
 function plateLogo(plate = {}) {
@@ -257,5 +273,11 @@ $('#saveButton').addEventListener('click', saveToCrm);
 $('#rescanButton').addEventListener('click', resetIntake);
 $('#newIntakeTop').addEventListener('click', resetIntake);
 $('#refreshButton').addEventListener('click', loadRecords);
+$('#logoutButton').addEventListener('click', async () => {
+  await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
+  location.replace('/login');
+});
 
-loadRecords();
+(async () => {
+  if (await ensureSession()) await loadRecords();
+})();
