@@ -11,6 +11,12 @@ const PORT = Number(process.env.PORT || 3030);
 const DATA_DIR = path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'intakes.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const RECEPTION_USER = process.env.RECEPTION_USER || 'reception';
+const RECEPTION_PASSWORD = process.env.RECEPTION_PASSWORD || '';
+const COOKIE_NAME = 'reception_session';
+const SESSION_TTL = 8 * 60 * 60 * 1000;
+const SESSION_SECRET = process.env.SESSION_SECRET
+  || crypto.createHash('sha256').update(`${RECEPTION_PASSWORD}|${__dirname}`).digest('hex');
 
 const STAGES = [
   { key: 'mulkiya', label: 'Mulkiya scanned', shortLabel: 'Mulkiya' },
@@ -44,6 +50,58 @@ function stageIndex(stage) {
 
 function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
+}
+
+function safeEqual(left, right) {
+  const a = Buffer.from(String(left || ''));
+  const b = Buffer.from(String(right || ''));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function parseCookies(request) {
+  return String(request.headers.cookie || '').split(';').reduce((cookies, part) => {
+    const separator = part.indexOf('=');
+    if (separator < 0) return cookies;
+    const key = part.slice(0, separator).trim();
+    cookies[key] = decodeURIComponent(part.slice(separator + 1).trim());
+    return cookies;
+  }, {});
+}
+
+function signature(payload) {
+  return crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('hex');
+}
+
+function makeSession(user) {
+  const expiresAt = Date.now() + SESSION_TTL;
+  const payload = `${user}.${expiresAt}`;
+  return `${payload}.${signature(payload)}`;
+}
+
+function hasReceptionSession(request) {
+  const token = parseCookies(request)[COOKIE_NAME];
+  if (!token) return false;
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  const payload = `${parts[0]}.${parts[1]}`;
+  const expiresAt = Number(parts[1]);
+  return parts[0] === RECEPTION_USER
+    && Number.isFinite(expiresAt)
+    && expiresAt > Date.now()
+    && safeEqual(parts[2], signature(payload));
+}
+
+function requireReception(request, response, next) {
+  if (hasReceptionSession(request)) return next();
+  response.status(401).json({ error: 'Reception login required.' });
+}
+
+function setSessionCookie(response, value, maxAge = SESSION_TTL) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  response.setHeader(
+    'Set-Cookie',
+    `${COOKIE_NAME}=${encodeURIComponent(value)}; Max-Age=${Math.floor(maxAge / 1000)}; Path=/; HttpOnly; SameSite=Lax${secure}`,
+  );
 }
 
 function customerProjection(record) {
@@ -115,10 +173,40 @@ app.get('/api/health', (_request, response) => {
     ok: true,
     visionConfigured: Boolean(process.env.VISION_API_KEY),
     model: process.env.VISION_MODEL || 'gpt-4o-mini',
+    loginConfigured: Boolean(RECEPTION_PASSWORD),
   });
 });
 
-app.post('/api/scan-mulkia', upload.single('image'), async (request, response) => {
+app.get('/api/session', (request, response) => {
+  response.json({
+    authenticated: hasReceptionSession(request),
+    user: hasReceptionSession(request) ? RECEPTION_USER : null,
+  });
+});
+
+app.post('/api/login', (request, response) => {
+  if (!RECEPTION_PASSWORD) {
+    return response.status(503).json({
+      error: 'Reception login is not configured. Set RECEPTION_PASSWORD on the server.',
+    });
+  }
+
+  const username = cleanText(request.body?.username);
+  const password = String(request.body?.password || '');
+  if (!safeEqual(username, RECEPTION_USER) || !safeEqual(password, RECEPTION_PASSWORD)) {
+    return response.status(401).json({ error: 'Incorrect username or password.' });
+  }
+
+  setSessionCookie(response, makeSession(username));
+  response.json({ ok: true, user: username });
+});
+
+app.post('/api/logout', (_request, response) => {
+  setSessionCookie(response, '', 0);
+  response.json({ ok: true });
+});
+
+app.post('/api/scan-mulkia', requireReception, upload.single('image'), async (request, response) => {
   try {
     if (!request.file) {
       return response.status(400).json({ error: 'Please capture or upload a Mulkiya image.' });
@@ -136,11 +224,11 @@ app.post('/api/scan-mulkia', upload.single('image'), async (request, response) =
   }
 });
 
-app.get('/api/intakes', (_request, response) => {
+app.get('/api/intakes', requireReception, (_request, response) => {
   response.json(records.map(receptionProjection));
 });
 
-app.get('/api/intakes/:id', (request, response) => {
+app.get('/api/intakes/:id', requireReception, (request, response) => {
   const record = records.find((item) => item.id === request.params.id);
   if (!record) return response.status(404).json({ error: 'Intake not found.' });
   response.json(receptionProjection(record));
@@ -154,7 +242,7 @@ app.get('/api/intakes/:id/customer', (request, response) => {
   response.json(customerProjection(record));
 });
 
-app.post('/api/intakes', (request, response) => {
+app.post('/api/intakes', requireReception, (request, response) => {
   if (!validDetails(request.body?.details)) {
     return response.status(400).json({ error: 'Mulkiya details are required.' });
   }
@@ -172,7 +260,7 @@ app.post('/api/intakes', (request, response) => {
   response.status(201).json(receptionProjection(record));
 });
 
-app.patch('/api/intakes/:id/stage', (request, response) => {
+app.patch('/api/intakes/:id/stage', requireReception, (request, response) => {
   const record = records.find((item) => item.id === request.params.id);
   const nextStage = request.body?.stage;
 
@@ -188,6 +276,10 @@ app.patch('/api/intakes/:id/stage', (request, response) => {
   record.updatedAt = now();
   persistRecords();
   response.json(receptionProjection(record));
+});
+
+app.get('/login', (_request, response) => {
+  response.sendFile(path.join(PUBLIC_DIR, 'login.html'));
 });
 
 app.use(express.static(PUBLIC_DIR));

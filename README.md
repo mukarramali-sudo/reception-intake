@@ -40,6 +40,8 @@ VISION_API_KEY=your_key_here
 
 The API key must stay on the server. Card images are held in memory during analysis and are not written to disk by this project. Workflow records are stored in `data/intakes.json` for this prototype; use a private database before production.
 
+Reception access is protected by `RECEPTION_PASSWORD`. The username defaults to `reception`; set `RECEPTION_USER` if needed. The customer status endpoint remains public so customers can view their process screen without reception credentials.
+
 ## Public deployment
 
-The included `render.yaml` creates a free Node web service. Connect this folder to a private or public GitHub repository in Render, then set `VISION_API_KEY` in the Render environment. Never commit the key to the repository.
+The included `render.yaml` creates a free Node web service. Connect this folder to a private or public GitHub repository in Render, then set `RECEPTION_PASSWORD` and `VISION_API_KEY` in the Render environment. Never commit either secret to the repository.
