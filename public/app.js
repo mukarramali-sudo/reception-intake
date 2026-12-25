@@ -14,6 +14,7 @@ const state = {
   cameraStableAt: 0,
   cameraBusy: false,
   previousFrame: null,
+  previousProbe: null,
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -183,44 +184,116 @@ function updateCameraSteps() {
   $('#captureSideButton').textContent = `Capture ${state.cameraSide} now`;
 }
 
-function frameMetric(video) {
+function cardProbe(video) {
   const canvas = document.createElement('canvas');
-  canvas.width = 320;
-  canvas.height = 220;
+  canvas.width = 160;
+  canvas.height = 100;
   const context = canvas.getContext('2d', { willReadFrequently: true });
-  context.drawImage(video, 0, 0, canvas.width, canvas.height);
+  context.drawImage(video, 0, 0, 160, 100);
   const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
-  const luma = (x, y) => {
-    const index = (y * canvas.width + x) * 4;
-    return (pixels[index] + pixels[index + 1] * 2 + pixels[index + 2]) / 4;
+  return Uint8Array.from({ length: 16000 }, (_, index) => {
+    const pixel = index * 4;
+    return (pixels[pixel] + pixels[pixel + 1] * 2 + pixels[pixel + 2]) / 4;
+  });
+}
+
+function cardCorners(probe) {
+  function edge(vertical, reverse) {
+    const n = vertical ? 160 : 100;
+    const m = vertical ? 100 : 160;
+    const pixel = (x, y) => vertical ? probe[y * 160 + x] : probe[x * 160 + y];
+    const points = [];
+    for (let y = Math.round(.13 * m); y < .87 * m; y += 3) {
+      for (let index = 2; index < n * .29; index += 1) {
+        const x = reverse ? n - 1 - index : index;
+        const delta = (pixel(x + 1, y) + pixel(x + 2, y) - pixel(x - 1, y) - pixel(x - 2, y)) / 2;
+        if (Math.abs(delta) >= 10) {
+          points.push([y, x, Math.sign(delta)]);
+          break;
+        }
+      }
+    }
+    let best = null;
+    let count = 0;
+    for (const [a, b, sign] of points) for (const [c, d] of points) {
+      if (c - a < m * .38) continue;
+      const slope = (d - b) / (c - a);
+      const offset = b - slope * a;
+      if (Math.abs(slope) > .32) continue;
+      let hits = 0;
+      for (const [y, x, currentSign] of points) {
+        if (currentSign === sign && Math.abs(x - y * slope - offset) < 2.6) hits += 1;
+      }
+      if (hits > count || (hits === count && best && Math.abs(slope) < Math.abs(best.slope))) {
+        count = hits;
+        best = { slope, offset };
+      }
+    }
+    return count >= m * .125 ? best : null;
+  }
+
+  const left = edge(true, false);
+  const right = edge(true, true);
+  const top = edge(false, false);
+  const bottom = edge(false, true);
+  if (!left || !right || !top || !bottom) return null;
+  const cross = (vertical, horizontal) => {
+    const x = (vertical.offset + vertical.slope * horizontal.offset)
+      / (1 - vertical.slope * horizontal.slope);
+    return [x, horizontal.offset + horizontal.slope * x];
   };
-  const difference = (a, b) => Math.abs(a - b);
-  let border = 0;
-  let borderSamples = 0;
-  for (let x = 42; x <= 278; x += 6) {
-    border += difference(luma(x, 35), luma(x, 29)) + difference(luma(x, 185), luma(x, 191));
-    borderSamples += 2;
+  const corners = [cross(left, top), cross(right, top), cross(right, bottom), cross(left, bottom)];
+  if (corners.some(([x, y]) => x < 1 || x > 158 || y < 1 || y > 98)) return null;
+  const lengths = corners.map(([x, y], index) => {
+    const [nextX, nextY] = corners[(index + 1) % corners.length];
+    return Math.hypot((x - nextX) * 1.48 / 160, (y - nextY) / 100);
+  });
+  const [topLength, rightLength, bottomLength, leftLength] = lengths;
+  const ratio = (topLength + bottomLength) / (leftLength + rightLength);
+  if (
+    Math.min(topLength, bottomLength) < .84
+    || Math.min(leftLength, rightLength) < .48
+    || ratio < 1.32
+    || ratio > 1.88
+  ) return null;
+  for (let index = 0; index < 4; index += 1) {
+    const [x, y] = corners[index];
+    const [nextX, nextY] = corners[(index + 1) % corners.length];
+    for (const end of [0, 1]) {
+      let support = 0;
+      for (const distance of [.07, .10, .13, .16]) {
+        const factor = end ? 1 - distance : distance;
+        const sampleX = Math.round(x + (nextX - x) * factor);
+        const sampleY = Math.round(y + (nextY - y) * factor);
+        const step = index % 2 ? 1 : 160;
+        const position = sampleY * 160 + sampleX;
+        if (
+          sampleX >= 3 && sampleX <= 156 && sampleY >= 3 && sampleY <= 96
+          && Math.abs(probe[position - step * 3] - probe[position + step * 3]) >= 7
+        ) support += 1;
+      }
+      if (support < 2) return null;
+    }
   }
-  for (let y = 41; y <= 179; y += 6) {
-    border += difference(luma(34, y), luma(28, y)) + difference(luma(286, y), luma(292, y));
-    borderSamples += 2;
-  }
-  const values = [];
-  for (let y = 70; y <= 150; y += 8) {
-    for (let x = 90; x <= 230; x += 8) values.push(luma(x, y));
-  }
-  const mean = values.reduce((sum, value) => sum + value, 0) / Math.max(1, values.length);
-  const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / Math.max(1, values.length);
-  const previous = state.previousFrame;
+  return corners;
+}
+
+function frameMetric(video) {
+  const probe = cardProbe(video);
+  const corners = cardCorners(probe);
   let motion = 0;
-  if (previous) {
-    for (let index = 0; index < pixels.length; index += 32) motion += Math.abs(pixels[index] - previous[index]);
-    motion /= pixels.length / 32;
+  if (state.previousProbe) {
+    for (let index = 0; index < probe.length; index += 4) {
+      motion += Math.abs(probe[index] - state.previousProbe[index]);
+    }
+    motion /= probe.length / 4;
   }
-  state.previousFrame = pixels;
-  const edgeScore = border / Math.max(1, borderSamples);
-  const ready = edgeScore > 7 && variance > 18 && (!previous || motion < 7);
-  return { ready, score: Math.min(100, Math.round((edgeScore / 18) * 100)), motion };
+  state.previousProbe = probe;
+  return {
+    ready: Boolean(corners) && (!state.previousProbe || motion < 13),
+    score: corners ? Math.min(100, Math.round(75 + Math.max(0, 13 - motion) * 2)) : 0,
+    motion,
+  };
 }
 
 function captureVideoFrame() {
@@ -266,6 +339,7 @@ async function captureCurrentSide(force = false) {
   setSideImage(side, captureVideoFrame(), `mulkia-${side}.jpg`);
   state.cameraStableAt = 0;
   state.previousFrame = null;
+  state.previousProbe = null;
   if (side === 'front') {
     state.cameraSide = 'back';
     updateCameraSteps();
@@ -327,6 +401,7 @@ async function startCamera() {
     video.srcObject = state.cameraStream;
     await video.play();
     state.previousFrame = null;
+    state.previousProbe = null;
     state.cameraStableAt = 0;
     $('#cameraHint').textContent = 'Fit all four corners inside the guide.';
     watchCamera();
@@ -520,6 +595,7 @@ function resetIntake() {
   state.cameraSide = 'front';
   state.cameraStableAt = 0;
   state.previousFrame = null;
+  state.previousProbe = null;
   $('#manualInput').value = '';
   $('#sidePreview').innerHTML = '';
   $('#previewBox').classList.add('hidden');
