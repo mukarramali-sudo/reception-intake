@@ -84,13 +84,13 @@
             <div>
               <p class="eyebrow">STEP 01</p>
               <h2>Scan Mulkiya</h2>
-              <p>Capture the front of the UAE vehicle registration card. AI will read the printed fields.</p>
+                <p>Capture both sides of the UAE vehicle registration card. AI will read them together.</p>
             </div>
             <span class="step-number">01</span>
           </div>
 
           <div id="dropzone" class="dropzone">
-            <input id="cardInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture="environment">
+            <input id="manualInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture="environment" multiple>
             <div class="scan-illustration">
               <span class="scan-corner corner-tl"></span>
               <span class="scan-corner corner-tr"></span>
@@ -103,19 +103,52 @@
               <span class="scan-corner corner-bl"></span>
               <span class="scan-corner corner-br"></span>
             </div>
-            <strong>Capture or upload the Mulkiya</strong>
-            <p>Keep all four corners visible and make sure the text is sharp.</p>
-            <button id="chooseImage" class="button button-soft" type="button">Choose image</button>
-            <small class="dropzone-hint">JPEG, PNG or HEIC · up to 12 MB</small>
+            <strong>Scan the front and back automatically</strong>
+            <p>Allow camera access, fit the card inside the frame, and hold it steady.</p>
+            <div class="scan-start-actions">
+              <button id="startCamera" class="button button-dark" type="button">Open camera</button>
+              <button id="manualButton" class="button button-soft" type="button">Upload both sides</button>
+            </div>
+            <small class="dropzone-hint">Auto-capture waits for four corners and a steady card</small>
+          </div>
+
+          <div id="cameraPanel" class="camera-panel hidden">
+            <div class="camera-heading">
+              <div>
+                <strong id="cameraTitle">Front of Mulkiya</strong>
+                <small id="cameraSubtitle">Show the owner and plate side</small>
+              </div>
+              <button id="closeCamera" class="camera-close" type="button" aria-label="Close camera">×</button>
+            </div>
+            <div class="camera-stage">
+              <video id="cameraVideo" autoplay muted playsinline></video>
+              <div id="cameraGuide" class="camera-guide">
+                <span class="camera-corner camera-corner-tl"></span>
+                <span class="camera-corner camera-corner-tr"></span>
+                <span class="camera-corner camera-corner-bl"></span>
+                <span class="camera-corner camera-corner-br"></span>
+                <span id="cameraGuideLabel">MULKIYA FRONT</span>
+              </div>
+              <div class="camera-quality"><span id="cameraQuality"></span></div>
+            </div>
+            <div class="camera-steps">
+              <span id="frontStep" class="camera-step current"><b>1</b> Front</span>
+              <span class="camera-step-line"></span>
+              <span id="backStep" class="camera-step"><b>2</b> Back</span>
+            </div>
+            <p id="cameraHint" class="camera-hint">Fit all four corners inside the guide.</p>
+            <button id="captureSideButton" class="button camera-capture" type="button">Capture front now</button>
           </div>
 
           <div id="previewBox" class="preview-box hidden">
-            <img id="previewImage" alt="Mulkiya preview">
-            <div>
-              <strong id="previewName">Mulkiya selected</strong>
-              <small id="previewMeta">Ready for AI reading</small>
+            <div id="sidePreview" class="side-preview"></div>
+            <div class="preview-footer">
+              <div>
+                <strong id="previewName">Mulkiya sides selected</strong>
+                <small id="previewMeta">Ready for AI reading</small>
+              </div>
+              <button id="scanButton" class="button button-dark" type="button">Read both sides with AI</button>
             </div>
-            <button id="scanButton" class="button button-dark" type="button">Read with AI</button>
           </div>
           <div id="scanMessage" class="message" role="status"></div>
         </article>
