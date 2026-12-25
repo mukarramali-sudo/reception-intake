@@ -15,6 +15,7 @@ const state = {
   cameraBusy: false,
   previousFrame: null,
   previousProbe: null,
+  frontProbe: null,
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -309,6 +310,9 @@ function frameMetric(video) {
   const probe = cardProbe(video);
   const corners = cardCorners(probe);
   const previous = state.previousProbe;
+  const frontDifference = state.frontProbe
+    ? probe.reduce((sum, value, index) => sum + Math.abs(value - state.frontProbe[index]), 0) / probe.length
+    : 255;
   let motion = 0;
   if (previous) {
     for (let index = 0; index < probe.length; index += 4) {
@@ -318,9 +322,14 @@ function frameMetric(video) {
   }
   state.previousProbe = probe;
   return {
-    ready: Boolean(corners) && motion < 18,
+    ready: Boolean(corners)
+      && motion < 18
+      && (state.cameraSide !== 'back' || frontDifference > 13),
+    framed: Boolean(corners),
     score: corners ? Math.min(100, Math.round(78 + Math.max(0, 18 - motion) * 1.2)) : 0,
     motion,
+    frontDifference,
+    probe,
   };
 }
 
@@ -357,19 +366,27 @@ async function captureCurrentSide(force = false) {
   if (state.cameraBusy) return;
   const video = $('#cameraVideo');
   if (!video?.videoWidth) return;
+  const side = state.cameraSide;
   const metric = frameMetric(video);
   if (!force && !metric.ready) {
-    $('#cameraHint').textContent = 'Keep all four corners inside the guide and hold still.';
+    $('#cameraHint').textContent = side === 'back' && metric.frontDifference <= 13
+      ? 'Flip the Mulkiya to its back side before capturing.'
+      : 'Keep all four corners inside the guide and hold still.';
+    return;
+  }
+  if (side === 'back' && metric.frontDifference <= 13) {
+    state.cameraStableAt = 0;
+    $('#cameraHint').textContent = 'Flip the Mulkiya to its back side before capturing.';
     return;
   }
   state.cameraBusy = true;
-  const side = state.cameraSide;
   $('#captureSideButton').classList.add('hidden');
   setSideImage(side, captureVideoFrame(), `mulkia-${side}.jpg`);
   state.cameraStableAt = 0;
   state.previousFrame = null;
   state.previousProbe = null;
   if (side === 'front') {
+    state.frontProbe = metric.probe.slice();
     state.cameraSide = 'back';
     updateCameraSteps();
     $('#cameraHint').textContent = 'Front captured. Flip the Mulkiya to its back side.';
@@ -404,7 +421,11 @@ function watchCamera() {
   } else {
     $('#captureSideButton').classList.add('hidden');
     state.cameraStableAt = 0;
-    $('#cameraHint').textContent = 'Fit all four corners inside the guide.';
+    $('#cameraHint').textContent = state.cameraSide === 'back'
+      && metric.framed
+      && metric.frontDifference <= 13
+      ? 'Card is still showing the front. Flip it to the back.'
+      : 'Fit all four corners inside the guide.';
   }
   state.cameraFrameHandle = requestAnimationFrame(watchCamera);
 }
@@ -417,6 +438,7 @@ async function startCamera() {
     state.frontFile = null;
     state.backDataUrl = '';
     state.backFile = null;
+    state.frontProbe = null;
     renderSidePreview();
   }
   updateCameraSteps();
@@ -632,6 +654,7 @@ function resetIntake() {
   state.cameraStableAt = 0;
   state.previousFrame = null;
   state.previousProbe = null;
+  state.frontProbe = null;
   $('#manualInput').value = '';
   $('#manualButton').classList.remove('hidden');
   $('#sidePreview').innerHTML = '';
