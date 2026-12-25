@@ -115,6 +115,8 @@ function renderSidePreview() {
 async function pickFiles(fileList) {
   const files = [...fileList].filter(Boolean).slice(0, 2);
   if (!files.length) return;
+  // Allow the same picker to be opened again for the missing side.
+  $('#manualInput').value = '';
   if (files.length === 1 && state.frontDataUrl && !state.backDataUrl) {
     state.backFile = files[0];
     state.backDataUrl = await readAsDataUrl(files[0]);
@@ -193,7 +195,28 @@ function cardProbe(video) {
   canvas.width = 160;
   canvas.height = 100;
   const context = canvas.getContext('2d', { willReadFrequently: true });
-  context.drawImage(video, 0, 0, 160, 100);
+  // Analyse the same 1.48:1 centre crop shown by the camera guide. Analysing
+  // the complete 16:9 stream made the old detector search in the wrong place.
+  const width = video.videoWidth;
+  const height = video.videoHeight;
+  const ratio = 1.48;
+  let cropWidth = Math.min(width, height * ratio);
+  let cropHeight = cropWidth / ratio;
+  if (cropHeight > height) {
+    cropHeight = height;
+    cropWidth = cropHeight * ratio;
+  }
+  context.drawImage(
+    video,
+    (width - cropWidth) / 2,
+    (height - cropHeight) / 2,
+    cropWidth,
+    cropHeight,
+    0,
+    0,
+    canvas.width,
+    canvas.height,
+  );
   const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
   return Uint8Array.from({ length: 16000 }, (_, index) => {
     const pixel = index * 4;
@@ -211,7 +234,7 @@ function cardCorners(probe) {
       for (let index = 2; index < n * .29; index += 1) {
         const x = reverse ? n - 1 - index : index;
         const delta = (pixel(x + 1, y) + pixel(x + 2, y) - pixel(x - 1, y) - pixel(x - 2, y)) / 2;
-        if (Math.abs(delta) >= 10) {
+        if (Math.abs(delta) >= 7) {
           points.push([y, x, Math.sign(delta)]);
           break;
         }
@@ -223,17 +246,17 @@ function cardCorners(probe) {
       if (c - a < m * .38) continue;
       const slope = (d - b) / (c - a);
       const offset = b - slope * a;
-      if (Math.abs(slope) > .32) continue;
+      if (Math.abs(slope) > .42) continue;
       let hits = 0;
       for (const [y, x, currentSign] of points) {
-        if (currentSign === sign && Math.abs(x - y * slope - offset) < 2.6) hits += 1;
+        if (Math.abs(x - y * slope - offset) < 3.5) hits += 1;
       }
       if (hits > count || (hits === count && best && Math.abs(slope) < Math.abs(best.slope))) {
         count = hits;
         best = { slope, offset };
       }
     }
-    return count >= m * .125 ? best : null;
+    return count >= m * .10 ? best : null;
   }
 
   const left = edge(true, false);
@@ -255,10 +278,10 @@ function cardCorners(probe) {
   const [topLength, rightLength, bottomLength, leftLength] = lengths;
   const ratio = (topLength + bottomLength) / (leftLength + rightLength);
   if (
-    Math.min(topLength, bottomLength) < .84
-    || Math.min(leftLength, rightLength) < .48
-    || ratio < 1.32
-    || ratio > 1.88
+    Math.min(topLength, bottomLength) < .70
+    || Math.min(leftLength, rightLength) < .35
+    || ratio < 1.18
+    || ratio > 2.08
   ) return null;
   for (let index = 0; index < 4; index += 1) {
     const [x, y] = corners[index];
@@ -273,7 +296,7 @@ function cardCorners(probe) {
         const position = sampleY * 160 + sampleX;
         if (
           sampleX >= 3 && sampleX <= 156 && sampleY >= 3 && sampleY <= 96
-          && Math.abs(probe[position - step * 3] - probe[position + step * 3]) >= 7
+          && Math.abs(probe[position - step * 3] - probe[position + step * 3]) >= 5
         ) support += 1;
       }
       if (support < 2) return null;
@@ -285,17 +308,18 @@ function cardCorners(probe) {
 function frameMetric(video) {
   const probe = cardProbe(video);
   const corners = cardCorners(probe);
+  const previous = state.previousProbe;
   let motion = 0;
-  if (state.previousProbe) {
+  if (previous) {
     for (let index = 0; index < probe.length; index += 4) {
-      motion += Math.abs(probe[index] - state.previousProbe[index]);
+      motion += Math.abs(probe[index] - previous[index]);
     }
     motion /= probe.length / 4;
   }
   state.previousProbe = probe;
   return {
-    ready: Boolean(corners) && (!state.previousProbe || motion < 13),
-    score: corners ? Math.min(100, Math.round(75 + Math.max(0, 13 - motion) * 2)) : 0,
+    ready: Boolean(corners) && motion < 18,
+    score: corners ? Math.min(100, Math.round(78 + Math.max(0, 18 - motion) * 1.2)) : 0,
     motion,
   };
 }
@@ -304,7 +328,7 @@ function captureVideoFrame() {
   const video = $('#cameraVideo');
   const width = video.videoWidth;
   const height = video.videoHeight;
-  const ratio = 1.55;
+  const ratio = 1.48;
   let cropWidth = Math.min(width, height * ratio);
   let cropHeight = cropWidth / ratio;
   if (cropHeight > height) {
@@ -371,12 +395,12 @@ function watchCamera() {
   if (metric.ready) {
     $('#captureSideButton').classList.remove('hidden');
     if (!state.cameraStableAt) state.cameraStableAt = now;
-    const progress = Math.min(100, ((now - state.cameraStableAt) / 1200) * 100);
+    const progress = Math.min(100, ((now - state.cameraStableAt) / 750) * 100);
     $('#cameraQuality').style.width = `${Math.max(metric.score, progress)}%`;
     $('#cameraHint').textContent = progress >= 100
       ? 'Capturing…'
       : 'Card detected. Hold still for automatic capture.';
-    if (now - state.cameraStableAt >= 1200) captureCurrentSide();
+    if (now - state.cameraStableAt >= 750) captureCurrentSide();
   } else {
     $('#captureSideButton').classList.add('hidden');
     state.cameraStableAt = 0;
@@ -426,6 +450,7 @@ function closeCamera() {
   stopCamera();
   $('#cameraPanel').classList.add('hidden');
   $('#dropzone').classList.remove('hidden');
+  $('#manualButton').classList.remove('hidden');
   $('#captureSideButton').classList.add('hidden');
 }
 
@@ -608,7 +633,7 @@ function resetIntake() {
   state.previousFrame = null;
   state.previousProbe = null;
   $('#manualInput').value = '';
-  $('#manualButton').classList.add('hidden');
+  $('#manualButton').classList.remove('hidden');
   $('#sidePreview').innerHTML = '';
   $('#previewBox').classList.add('hidden');
   $('#cameraPanel').classList.add('hidden');
