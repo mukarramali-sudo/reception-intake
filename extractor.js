@@ -10,7 +10,10 @@ when it is clearly legible. Keep rawText short.
 `;
 
 const MULKIYA_PROMPT = `
-Read this UAE vehicle registration card and return exactly this shape:
+Read both images of the same UAE vehicle registration card (Mulkiya). The first image
+is the FRONT and the second image is the BACK. Use both sides together: the front
+usually contains the owner and plate, while the back usually contains vehicle,
+chassis, and registration fields. Return exactly this shape:
 {
   "plate": {
     "number": string|null,
@@ -54,7 +57,7 @@ function objectOrEmpty(value) {
   return value && typeof value === 'object' ? value : {};
 }
 
-async function callVision(dataUrl) {
+async function callVision(dataUrls) {
   if (!process.env.VISION_API_KEY) {
     const error = new Error('VISION_API_KEY is not configured.');
     error.status = 503;
@@ -78,7 +81,10 @@ async function callVision(dataUrl) {
           role: 'user',
           content: [
             { type: 'text', text: MULKIYA_PROMPT },
-            { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } },
+            ...dataUrls.flatMap((dataUrl, index) => [
+              { type: 'text', text: `MULKIYA ${index === 0 ? 'FRONT' : 'BACK'} IMAGE` },
+              { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } },
+            ]),
           ],
         },
       ],
@@ -107,8 +113,14 @@ async function callVision(dataUrl) {
   return objectOrEmpty(parsed);
 }
 
-async function extractMulkia(dataUrl) {
-  const raw = await callVision(dataUrl);
+async function extractMulkia(frontDataUrl, backDataUrl) {
+  const dataUrls = [frontDataUrl, backDataUrl].filter(Boolean);
+  if (!dataUrls.length) {
+    const error = new Error('Both Mulkiya images are required.');
+    error.status = 400;
+    throw error;
+  }
+  const raw = await callVision(dataUrls);
   const plate = objectOrEmpty(raw.plate);
   const owner = objectOrEmpty(raw.owner);
   const vehicle = objectOrEmpty(raw.vehicle);
@@ -144,7 +156,11 @@ async function extractMulkia(dataUrl) {
     },
     confidence: typeof raw.confidence === 'number' ? raw.confidence : null,
     rawText: typeof raw.rawText === 'string' ? raw.rawText : '',
-    meta: { model: VISION_MODEL, providerBaseUrl: VISION_BASE_URL },
+    meta: {
+      model: VISION_MODEL,
+      providerBaseUrl: VISION_BASE_URL,
+      sidesRead: dataUrls.length,
+    },
   };
 }
 

@@ -4,8 +4,10 @@ A separate reception-facing intake project for UAE vehicle registration cards (M
 
 ## What it does
 
-1. Reception captures or uploads a Mulkiya image.
-2. The vision model extracts the registration and vehicle details into a private reception record.
+1. Reception opens the rear camera and aligns the Mulkiya inside the guide.
+2. The browser waits for a stable card, automatically captures the front, waits for the card to be flipped, and automatically captures the back.
+3. Reception can also upload the two sides manually as a fallback.
+4. The vision model reads both sides together and extracts the registration and vehicle details into a private reception record.
 3. Reception can move the record through:
    - **Mulkiya scanned**
    - **Saved to CRM**

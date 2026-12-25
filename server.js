@@ -206,14 +206,21 @@ app.post('/api/logout', (_request, response) => {
   response.json({ ok: true });
 });
 
-app.post('/api/scan-mulkia', requireReception, upload.single('image'), async (request, response) => {
+app.post('/api/scan-mulkia', requireReception, upload.fields([
+  { name: 'front', maxCount: 1 },
+  { name: 'back', maxCount: 1 },
+]), async (request, response) => {
   try {
-    if (!request.file) {
-      return response.status(400).json({ error: 'Please capture or upload a Mulkiya image.' });
+    const front = request.files?.front?.[0];
+    const back = request.files?.back?.[0];
+    if (!front || !back) {
+      return response.status(400).json({
+        error: 'Capture both the front and back of the Mulkiya before scanning.',
+      });
     }
 
-    const dataUrl = `data:${request.file.mimetype};base64,${request.file.buffer.toString('base64')}`;
-    const details = await extractMulkia(dataUrl);
+    const toDataUrl = (file) => `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
+    const details = await extractMulkia(toDataUrl(front), toDataUrl(back));
     response.json({ details });
   } catch (error) {
     console.error('[scan-mulkia]', error);
