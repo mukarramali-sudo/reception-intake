@@ -90,7 +90,7 @@
           </div>
 
           <div id="dropzone" class="dropzone">
-            <input id="manualInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture="environment" multiple>
+            <input id="manualInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple>
             <div class="scan-illustration">
               <span class="scan-corner corner-tl"></span>
               <span class="scan-corner corner-tr"></span>
@@ -107,7 +107,7 @@
             <p>Allow camera access, fit the card inside the frame, and hold it steady.</p>
             <div class="scan-start-actions">
               <button id="startCamera" class="button button-dark" type="button">Open camera</button>
-              <button id="manualButton" class="button button-soft" type="button">Upload both sides</button>
+              <button id="manualButton" class="button button-soft hidden" type="button">Use manual upload</button>
             </div>
             <small class="dropzone-hint">Auto-capture waits for four corners and a steady card</small>
           </div>
@@ -137,7 +137,7 @@
               <span id="backStep" class="camera-step"><b>2</b> Back</span>
             </div>
             <p id="cameraHint" class="camera-hint">Fit all four corners inside the guide.</p>
-            <button id="captureSideButton" class="button camera-capture" type="button">Capture front now</button>
+            <button id="captureSideButton" class="button camera-capture hidden" type="button">Capture front now</button>
           </div>
 
           <div id="previewBox" class="preview-box hidden">
@@ -145,9 +145,8 @@
             <div class="preview-footer">
               <div>
                 <strong id="previewName">Mulkiya sides selected</strong>
-                <small id="previewMeta">Ready for AI reading</small>
+                <small id="previewMeta">AI reading starts automatically</small>
               </div>
-              <button id="scanButton" class="button button-dark" type="button">Read both sides with AI</button>
             </div>
           </div>
           <div id="scanMessage" class="message" role="status"></div>
