@@ -11,15 +11,9 @@ const state = {
   cameraStream: null,
   cameraSide: 'front',
   cameraFrameHandle: 0,
-  cameraStableAt: 0,
-  cameraLastSteadyAt: 0,
-  cameraLostAt: 0,
+  cameraLastAttemptAt: 0,
   cameraRejectUntil: 0,
-  cameraBusy: false,
-  verificationBusy: false,
-  previousFrame: null,
-  previousProbe: null,
-  frontProbe: null,
+  cameraVerificationInFlight: false,
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -195,169 +189,19 @@ function updateCameraSteps() {
   $('#captureSideButton').textContent = `Capture ${state.cameraSide} now`;
 }
 
-function cardProbe(video) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 160;
-  canvas.height = 100;
-  const context = canvas.getContext('2d', { willReadFrequently: true });
-  // Analyse the same 1.48:1 centre crop shown by the camera guide. Analysing
-  // the complete 16:9 stream made the old detector search in the wrong place.
-  const width = video.videoWidth;
-  const height = video.videoHeight;
-  const ratio = 1.48;
-  let cropWidth = Math.min(width, height * ratio);
-  let cropHeight = cropWidth / ratio;
-  if (cropHeight > height) {
-    cropHeight = height;
-    cropWidth = cropHeight * ratio;
-  }
-  context.drawImage(
-    video,
-    (width - cropWidth) / 2,
-    (height - cropHeight) / 2,
-    cropWidth,
-    cropHeight,
-    0,
-    0,
-    canvas.width,
-    canvas.height,
-  );
-  const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
-  return Uint8Array.from({ length: 16000 }, (_, index) => {
-    const pixel = index * 4;
-    return (pixels[pixel] + pixels[pixel + 1] * 2 + pixels[pixel + 2]) / 4;
-  });
-}
-
-function cardCorners(probe) {
-  function edge(vertical, reverse) {
-    const n = vertical ? 160 : 100;
-    const m = vertical ? 100 : 160;
-    const pixel = (x, y) => vertical ? probe[y * 160 + x] : probe[x * 160 + y];
-    const points = [];
-    for (let y = Math.round(.13 * m); y < .87 * m; y += 3) {
-      for (let index = 2; index < n * .29; index += 1) {
-        const x = reverse ? n - 1 - index : index;
-        const delta = (pixel(x + 1, y) + pixel(x + 2, y) - pixel(x - 1, y) - pixel(x - 2, y)) / 2;
-        if (Math.abs(delta) >= 7) {
-          points.push([y, x, Math.sign(delta)]);
-          break;
-        }
-      }
-    }
-    let best = null;
-    let count = 0;
-    for (const [a, b, sign] of points) for (const [c, d] of points) {
-      if (c - a < m * .38) continue;
-      const slope = (d - b) / (c - a);
-      const offset = b - slope * a;
-      if (Math.abs(slope) > .42) continue;
-      let hits = 0;
-      for (const [y, x, currentSign] of points) {
-        if (Math.abs(x - y * slope - offset) < 3.5) hits += 1;
-      }
-      if (hits > count || (hits === count && best && Math.abs(slope) < Math.abs(best.slope))) {
-        count = hits;
-        best = { slope, offset };
-      }
-    }
-    return count >= m * .10 ? best : null;
-  }
-
-  const left = edge(true, false);
-  const right = edge(true, true);
-  const top = edge(false, false);
-  const bottom = edge(false, true);
-  if (!left || !right || !top || !bottom) return null;
-  const cross = (vertical, horizontal) => {
-    const x = (vertical.offset + vertical.slope * horizontal.offset)
-      / (1 - vertical.slope * horizontal.slope);
-    return [x, horizontal.offset + horizontal.slope * x];
-  };
-  const corners = [cross(left, top), cross(right, top), cross(right, bottom), cross(left, bottom)];
-  if (corners.some(([x, y]) => x < 1 || x > 158 || y < 1 || y > 98)) return null;
-  const lengths = corners.map(([x, y], index) => {
-    const [nextX, nextY] = corners[(index + 1) % corners.length];
-    return Math.hypot((x - nextX) * 1.48 / 160, (y - nextY) / 100);
-  });
-  const [topLength, rightLength, bottomLength, leftLength] = lengths;
-  const ratio = (topLength + bottomLength) / (leftLength + rightLength);
-  if (
-    Math.min(topLength, bottomLength) < .70
-    || Math.min(leftLength, rightLength) < .35
-    || ratio < 1.18
-    || ratio > 2.08
-  ) return null;
-  for (let index = 0; index < 4; index += 1) {
-    const [x, y] = corners[index];
-    const [nextX, nextY] = corners[(index + 1) % corners.length];
-    for (const end of [0, 1]) {
-      let support = 0;
-      for (const distance of [.07, .10, .13, .16]) {
-        const factor = end ? 1 - distance : distance;
-        const sampleX = Math.round(x + (nextX - x) * factor);
-        const sampleY = Math.round(y + (nextY - y) * factor);
-        const step = index % 2 ? 1 : 160;
-        const position = sampleY * 160 + sampleX;
-        if (
-          sampleX >= 3 && sampleX <= 156 && sampleY >= 3 && sampleY <= 96
-          && Math.abs(probe[position - step * 3] - probe[position + step * 3]) >= 5
-        ) support += 1;
-      }
-      if (support < 2) return null;
-    }
-  }
-  return corners;
-}
-
-function frameMetric(video) {
-  const probe = cardProbe(video);
-  const corners = cardCorners(probe);
-  const previous = state.previousProbe;
-  const frontDifference = state.frontProbe
-    ? probe.reduce((sum, value, index) => sum + Math.abs(value - state.frontProbe[index]), 0) / probe.length
-    : 255;
-  let motion = 0;
-  if (previous) {
-    for (let index = 0; index < probe.length; index += 4) {
-      motion += Math.abs(probe[index] - previous[index]);
-    }
-    motion /= probe.length / 4;
-  }
-  state.previousProbe = probe;
-  const sideChanged = state.cameraSide !== 'back' || frontDifference > 13;
-  return {
-    ready: Boolean(corners) && sideChanged,
-    framed: Boolean(corners),
-    sideChanged,
-    score: corners ? Math.min(100, Math.round(78 + Math.max(0, 18 - motion) * 1.2)) : 0,
-    motion,
-    frontDifference,
-    probe,
-  };
-}
-
 function captureVideoFrame() {
   const video = $('#cameraVideo');
   const width = video.videoWidth;
   const height = video.videoHeight;
-  const ratio = 1.48;
-  let cropWidth = Math.min(width, height * ratio);
-  let cropHeight = cropWidth / ratio;
-  if (cropHeight > height) {
-    cropHeight = height;
-    cropWidth = cropHeight * ratio;
-  }
-  const scale = Math.min(1, 1900 / cropWidth);
+  // Send the complete camera frame. The old centre crop could cut off a card
+  // when a phone was held slightly off-centre, which made valid cards fail
+  // before Gemini ever saw them.
+  const scale = Math.min(1, 1600 / width);
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(cropWidth * scale);
-  canvas.height = Math.round(cropHeight * scale);
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
   canvas.getContext('2d').drawImage(
     video,
-    (width - cropWidth) / 2,
-    (height - cropHeight) / 2,
-    cropWidth,
-    cropHeight,
     0,
     0,
     canvas.width,
@@ -367,32 +211,19 @@ function captureVideoFrame() {
 }
 
 async function captureCurrentSide(force = false) {
-  if (state.cameraBusy || state.verificationBusy) return;
+  if (state.cameraVerificationInFlight) return;
   const video = $('#cameraVideo');
-  if (!video?.videoWidth) return;
-  const side = state.cameraSide;
-  const metric = frameMetric(video);
-  if (!metric.framed) {
-    $('#cameraHint').textContent = 'No Mulkiya detected. Show the UAE vehicle registration card.';
-    return;
-  }
-  if (!metric.sideChanged) {
-    state.cameraStableAt = 0;
-    state.cameraLastSteadyAt = 0;
-    $('#cameraHint').textContent = 'Card is still showing the front. Flip it to the back.';
-    return;
-  }
-  if (!force && metric.motion > 55) {
-    $('#cameraHint').textContent = 'Mulkiya framed. Keep it inside the guide for a moment.';
-    return;
-  }
-  if (performance.now() < state.cameraRejectUntil) return;
+  if (!video?.videoWidth || video.readyState < 2) return;
+  const now = performance.now();
+  if (!force && now < state.cameraRejectUntil) return;
+  if (!force && now - state.cameraLastAttemptAt < 1800) return;
 
+  const side = state.cameraSide;
+  state.cameraLastAttemptAt = now;
   const imageDataUrl = captureVideoFrame();
-  state.cameraBusy = true;
-  state.verificationBusy = true;
+  state.cameraVerificationInFlight = true;
   $('#captureSideButton').classList.add('hidden');
-  $('#cameraHint').textContent = `Checking Mulkiya ${side}…`;
+  $('#cameraHint').textContent = `Checking whether this is the Mulkiya ${side}…`;
   try {
     const form = new FormData();
     form.append('image', dataUrlToFile(imageDataUrl, `mulkia-${side}.jpg`));
@@ -400,21 +231,17 @@ async function captureCurrentSide(force = false) {
     const result = await request('/api/verify-mulkia', { method: 'POST', body: form });
     if (!state.cameraStream) return;
     if (!result.verification?.isMulkia) {
-      state.cameraStableAt = 0;
-      state.cameraLastSteadyAt = 0;
-      state.cameraRejectUntil = performance.now() + 1400;
-      $('#cameraHint').textContent = `Not a Mulkiya. Show the ${side} of the UAE vehicle registration card.`;
-      setMessage(`Please scan the Mulkiya ${side}, not another card or photo.`, 'error');
+      state.cameraRejectUntil = performance.now() + 900;
+      const detectedSide = result.verification?.side;
+      $('#cameraHint').textContent = detectedSide && detectedSide !== 'other'
+        ? `That is the Mulkiya ${detectedSide}. Show the ${side} side now.`
+        : `Not a Mulkiya. Show the UAE vehicle registration ${side}.`;
+      setMessage(`Please show the Mulkiya ${side}, not another card or photo.`, 'error');
       return;
     }
 
     setSideImage(side, imageDataUrl, `mulkia-${side}.jpg`);
-    state.cameraStableAt = 0;
-    state.cameraLastSteadyAt = 0;
-    state.previousFrame = null;
-    state.previousProbe = null;
     if (side === 'front') {
-      state.frontProbe = metric.probe.slice();
       state.cameraSide = 'back';
       updateCameraSteps();
       $('#cameraHint').textContent = 'Mulkiya front captured. Flip the card to its back side.';
@@ -432,54 +259,33 @@ async function captureCurrentSide(force = false) {
   } catch (error) {
     if (state.cameraStream) {
       state.cameraRejectUntil = performance.now() + 1200;
-      $('#cameraHint').textContent = 'Could not verify the card. Keep the Mulkiya in the guide and try again.';
+      $('#cameraHint').textContent = 'Could not check the image. Keep the Mulkiya visible and try again.';
       setMessage(error.message, 'error');
     }
   } finally {
-    state.cameraBusy = false;
-    state.verificationBusy = false;
+    state.cameraVerificationInFlight = false;
   }
 }
 
 function watchCamera() {
   if (!state.cameraStream) return;
-  const metric = frameMetric($('#cameraVideo'));
+  const video = $('#cameraVideo');
   const now = performance.now();
-  if (metric.framed && metric.sideChanged) {
-    state.cameraLostAt = 0;
-    $('#captureSideButton').classList.toggle('hidden', state.verificationBusy);
-    if (!state.cameraStableAt) state.cameraStableAt = now;
-    if (metric.motion < 55) state.cameraLastSteadyAt = now;
-    const progress = Math.min(100, ((now - state.cameraStableAt) / 700) * 100);
-    const quiet = state.cameraLastSteadyAt && now - state.cameraLastSteadyAt < 350;
-    $('#cameraQuality').style.width = `${Math.max(metric.score, progress)}%`;
-    $('#cameraHint').textContent = state.verificationBusy
-      ? `Checking Mulkiya ${state.cameraSide}…`
-      : progress >= 100 && quiet
-        ? 'Mulkiya detected. Capturing…'
-        : 'Mulkiya-shaped card detected. Keep it inside the guide.';
-    if (
-      !state.verificationBusy
-      && now >= state.cameraRejectUntil
-      && now - state.cameraStableAt >= 700
-      && quiet
-    ) captureCurrentSide();
-  } else if (metric.framed && state.cameraSide === 'back' && !metric.sideChanged) {
-    state.cameraLostAt = 0;
-    state.cameraStableAt = 0;
-    state.cameraLastSteadyAt = 0;
-    $('#captureSideButton').classList.add('hidden');
-    $('#cameraQuality').style.width = '25%';
-    $('#cameraHint').textContent = 'Front detected. Flip the Mulkiya to its back side.';
-  } else {
-    $('#captureSideButton').classList.add('hidden');
-    if (!state.cameraLostAt) state.cameraLostAt = now;
-    if (now - state.cameraLostAt > 550) {
-      state.cameraStableAt = 0;
-      state.cameraLastSteadyAt = 0;
-    }
+  if (video.readyState < 2) {
     $('#cameraQuality').style.width = '0%';
-    $('#cameraHint').textContent = 'No Mulkiya detected. Show the UAE vehicle registration card.';
+    $('#cameraHint').textContent = 'Opening camera…';
+  } else {
+    $('#cameraQuality').style.width = state.cameraVerificationInFlight ? '75%' : '100%';
+    $('#captureSideButton').classList.toggle('hidden', state.cameraVerificationInFlight);
+    if (state.cameraVerificationInFlight) {
+      $('#cameraHint').textContent = `Checking whether this is the Mulkiya ${state.cameraSide}…`;
+    } else if (now < state.cameraRejectUntil) {
+      // Keep the rejection visible briefly instead of immediately replacing it
+      // with a generic camera hint.
+    } else {
+      $('#cameraHint').textContent = `Show the Mulkiya ${state.cameraSide} inside the guide. No need to hold perfectly still.`;
+    }
+    if (!state.cameraVerificationInFlight) captureCurrentSide();
   }
   state.cameraFrameHandle = requestAnimationFrame(watchCamera);
 }
@@ -492,7 +298,6 @@ async function startCamera() {
     state.frontFile = null;
     state.backDataUrl = '';
     state.backFile = null;
-    state.frontProbe = null;
     renderSidePreview();
   }
   updateCameraSteps();
@@ -509,15 +314,11 @@ async function startCamera() {
     const video = $('#cameraVideo');
     video.srcObject = state.cameraStream;
     await video.play();
-    state.previousFrame = null;
-    state.previousProbe = null;
-    state.cameraStableAt = 0;
-    state.cameraLastSteadyAt = 0;
-    state.cameraLostAt = 0;
+    state.cameraLastAttemptAt = 0;
     state.cameraRejectUntil = 0;
-    state.cameraBusy = false;
-    state.verificationBusy = false;
-    $('#cameraHint').textContent = 'Show the UAE Mulkiya front inside the guide.';
+    state.cameraVerificationInFlight = false;
+    $('#captureSideButton').classList.remove('hidden');
+    $('#cameraHint').textContent = 'Show the UAE Mulkiya front inside the guide. No need to hold perfectly still.';
     watchCamera();
   } catch {
     stopCamera();
@@ -710,15 +511,9 @@ function resetIntake() {
   state.frontDataUrl = '';
   state.backDataUrl = '';
   state.cameraSide = 'front';
-  state.cameraStableAt = 0;
-  state.cameraLastSteadyAt = 0;
-  state.cameraLostAt = 0;
+  state.cameraLastAttemptAt = 0;
   state.cameraRejectUntil = 0;
-  state.cameraBusy = false;
-  state.verificationBusy = false;
-  state.previousFrame = null;
-  state.previousProbe = null;
-  state.frontProbe = null;
+  state.cameraVerificationInFlight = false;
   $('#manualInput').value = '';
   $('#manualButton').classList.remove('hidden');
   $('#sidePreview').innerHTML = '';
