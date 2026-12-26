@@ -12,7 +12,11 @@ const state = {
   cameraSide: 'front',
   cameraFrameHandle: 0,
   cameraStableAt: 0,
+  cameraLastSteadyAt: 0,
+  cameraLostAt: 0,
+  cameraRejectUntil: 0,
   cameraBusy: false,
+  verificationBusy: false,
   previousFrame: null,
   previousProbe: null,
   frontProbe: null,
@@ -321,11 +325,11 @@ function frameMetric(video) {
     motion /= probe.length / 4;
   }
   state.previousProbe = probe;
+  const sideChanged = state.cameraSide !== 'back' || frontDifference > 13;
   return {
-    ready: Boolean(corners)
-      && motion < 18
-      && (state.cameraSide !== 'back' || frontDifference > 13),
+    ready: Boolean(corners) && sideChanged,
     framed: Boolean(corners),
+    sideChanged,
     score: corners ? Math.min(100, Math.round(78 + Math.max(0, 18 - motion) * 1.2)) : 0,
     motion,
     frontDifference,
@@ -363,69 +367,119 @@ function captureVideoFrame() {
 }
 
 async function captureCurrentSide(force = false) {
-  if (state.cameraBusy) return;
+  if (state.cameraBusy || state.verificationBusy) return;
   const video = $('#cameraVideo');
   if (!video?.videoWidth) return;
   const side = state.cameraSide;
   const metric = frameMetric(video);
-  if (!force && !metric.ready) {
-    $('#cameraHint').textContent = side === 'back' && metric.frontDifference <= 13
-      ? 'Flip the Mulkiya to its back side before capturing.'
-      : 'Keep all four corners inside the guide and hold still.';
+  if (!metric.framed) {
+    $('#cameraHint').textContent = 'No Mulkiya detected. Show the UAE vehicle registration card.';
     return;
   }
-  if (side === 'back' && metric.frontDifference <= 13) {
+  if (!metric.sideChanged) {
     state.cameraStableAt = 0;
-    $('#cameraHint').textContent = 'Flip the Mulkiya to its back side before capturing.';
+    state.cameraLastSteadyAt = 0;
+    $('#cameraHint').textContent = 'Card is still showing the front. Flip it to the back.';
     return;
   }
+  if (!force && metric.motion > 55) {
+    $('#cameraHint').textContent = 'Mulkiya framed. Keep it inside the guide for a moment.';
+    return;
+  }
+  if (performance.now() < state.cameraRejectUntil) return;
+
+  const imageDataUrl = captureVideoFrame();
   state.cameraBusy = true;
+  state.verificationBusy = true;
   $('#captureSideButton').classList.add('hidden');
-  setSideImage(side, captureVideoFrame(), `mulkia-${side}.jpg`);
-  state.cameraStableAt = 0;
-  state.previousFrame = null;
-  state.previousProbe = null;
-  if (side === 'front') {
-    state.frontProbe = metric.probe.slice();
-    state.cameraSide = 'back';
-    updateCameraSteps();
-    $('#cameraHint').textContent = 'Front captured. Flip the Mulkiya to its back side.';
-    setMessage('Front captured. Turn the Mulkiya over for automatic back capture.', 'success');
-    state.cameraBusy = false;
+  $('#cameraHint').textContent = `Checking Mulkiya ${side}…`;
+  try {
+    const form = new FormData();
+    form.append('image', dataUrlToFile(imageDataUrl, `mulkia-${side}.jpg`));
+    form.append('side', side);
+    const result = await request('/api/verify-mulkia', { method: 'POST', body: form });
+    if (!state.cameraStream) return;
+    if (!result.verification?.isMulkia) {
+      state.cameraStableAt = 0;
+      state.cameraLastSteadyAt = 0;
+      state.cameraRejectUntil = performance.now() + 1400;
+      $('#cameraHint').textContent = `Not a Mulkiya. Show the ${side} of the UAE vehicle registration card.`;
+      setMessage(`Please scan the Mulkiya ${side}, not another card or photo.`, 'error');
+      return;
+    }
+
+    setSideImage(side, imageDataUrl, `mulkia-${side}.jpg`);
+    state.cameraStableAt = 0;
+    state.cameraLastSteadyAt = 0;
+    state.previousFrame = null;
+    state.previousProbe = null;
+    if (side === 'front') {
+      state.frontProbe = metric.probe.slice();
+      state.cameraSide = 'back';
+      updateCameraSteps();
+      $('#cameraHint').textContent = 'Mulkiya front captured. Flip the card to its back side.';
+      setMessage('Mulkiya front captured. Turn the card over for the back.', 'success');
+      renderSidePreview();
+      return;
+    }
+
+    stopCamera();
+    $('#cameraPanel').classList.add('hidden');
+    $('#dropzone').classList.remove('hidden');
     renderSidePreview();
-    return;
+    setMessage('Both Mulkiya sides captured. Starting AI reading…', 'success');
+    await scanMulkia();
+  } catch (error) {
+    if (state.cameraStream) {
+      state.cameraRejectUntil = performance.now() + 1200;
+      $('#cameraHint').textContent = 'Could not verify the card. Keep the Mulkiya in the guide and try again.';
+      setMessage(error.message, 'error');
+    }
+  } finally {
+    state.cameraBusy = false;
+    state.verificationBusy = false;
   }
-  stopCamera();
-  $('#cameraPanel').classList.add('hidden');
-  $('#dropzone').classList.remove('hidden');
-  state.cameraBusy = false;
-  renderSidePreview();
-  setMessage('Both sides captured. Starting AI reading…', 'success');
-  await scanMulkia();
 }
 
 function watchCamera() {
   if (!state.cameraStream) return;
   const metric = frameMetric($('#cameraVideo'));
-  $('#cameraQuality').style.width = `${metric.score}%`;
   const now = performance.now();
-  if (metric.ready) {
-    $('#captureSideButton').classList.remove('hidden');
+  if (metric.framed && metric.sideChanged) {
+    state.cameraLostAt = 0;
+    $('#captureSideButton').classList.toggle('hidden', state.verificationBusy);
     if (!state.cameraStableAt) state.cameraStableAt = now;
-    const progress = Math.min(100, ((now - state.cameraStableAt) / 750) * 100);
+    if (metric.motion < 55) state.cameraLastSteadyAt = now;
+    const progress = Math.min(100, ((now - state.cameraStableAt) / 700) * 100);
+    const quiet = state.cameraLastSteadyAt && now - state.cameraLastSteadyAt < 350;
     $('#cameraQuality').style.width = `${Math.max(metric.score, progress)}%`;
-    $('#cameraHint').textContent = progress >= 100
-      ? 'Capturing…'
-      : 'Card detected. Hold still for automatic capture.';
-    if (now - state.cameraStableAt >= 750) captureCurrentSide();
+    $('#cameraHint').textContent = state.verificationBusy
+      ? `Checking Mulkiya ${state.cameraSide}…`
+      : progress >= 100 && quiet
+        ? 'Mulkiya detected. Capturing…'
+        : 'Mulkiya-shaped card detected. Keep it inside the guide.';
+    if (
+      !state.verificationBusy
+      && now >= state.cameraRejectUntil
+      && now - state.cameraStableAt >= 700
+      && quiet
+    ) captureCurrentSide();
+  } else if (metric.framed && state.cameraSide === 'back' && !metric.sideChanged) {
+    state.cameraLostAt = 0;
+    state.cameraStableAt = 0;
+    state.cameraLastSteadyAt = 0;
+    $('#captureSideButton').classList.add('hidden');
+    $('#cameraQuality').style.width = '25%';
+    $('#cameraHint').textContent = 'Front detected. Flip the Mulkiya to its back side.';
   } else {
     $('#captureSideButton').classList.add('hidden');
-    state.cameraStableAt = 0;
-    $('#cameraHint').textContent = state.cameraSide === 'back'
-      && metric.framed
-      && metric.frontDifference <= 13
-      ? 'Card is still showing the front. Flip it to the back.'
-      : 'Fit all four corners inside the guide.';
+    if (!state.cameraLostAt) state.cameraLostAt = now;
+    if (now - state.cameraLostAt > 550) {
+      state.cameraStableAt = 0;
+      state.cameraLastSteadyAt = 0;
+    }
+    $('#cameraQuality').style.width = '0%';
+    $('#cameraHint').textContent = 'No Mulkiya detected. Show the UAE vehicle registration card.';
   }
   state.cameraFrameHandle = requestAnimationFrame(watchCamera);
 }
@@ -458,7 +512,12 @@ async function startCamera() {
     state.previousFrame = null;
     state.previousProbe = null;
     state.cameraStableAt = 0;
-    $('#cameraHint').textContent = 'Fit all four corners inside the guide.';
+    state.cameraLastSteadyAt = 0;
+    state.cameraLostAt = 0;
+    state.cameraRejectUntil = 0;
+    state.cameraBusy = false;
+    state.verificationBusy = false;
+    $('#cameraHint').textContent = 'Show the UAE Mulkiya front inside the guide.';
     watchCamera();
   } catch {
     stopCamera();
@@ -652,6 +711,11 @@ function resetIntake() {
   state.backDataUrl = '';
   state.cameraSide = 'front';
   state.cameraStableAt = 0;
+  state.cameraLastSteadyAt = 0;
+  state.cameraLostAt = 0;
+  state.cameraRejectUntil = 0;
+  state.cameraBusy = false;
+  state.verificationBusy = false;
   state.previousFrame = null;
   state.previousProbe = null;
   state.frontProbe = null;
