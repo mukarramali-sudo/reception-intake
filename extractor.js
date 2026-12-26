@@ -75,38 +75,33 @@ function parseJsonContent(content) {
   }
 }
 
-function imagePart(dataUrl) {
-  const match = String(dataUrl).match(/^data:([^;]+);base64,(.+)$/);
-  if (!match) throw new Error('Invalid Mulkiya image data.');
-  return { mimeType: match[1], data: match[2] };
-}
-
 async function callGemini(dataUrls) {
-  const parts = [
-    { text: MULKIYA_PROMPT },
-    ...dataUrls.flatMap((dataUrl, index) => {
-      const image = imagePart(dataUrl);
-      return [
-        { text: `MULKIYA ${index === 0 ? 'FRONT' : 'BACK'} IMAGE` },
-        { inlineData: image },
-      ];
-    }),
-  ];
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(VISION_MODEL)}:generateContent`,
+    'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
     {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-goog-api-key': GEMINI_API_KEY,
+        Authorization: `Bearer ${GEMINI_API_KEY}`,
       },
       body: JSON.stringify({
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          temperature: 0,
-          maxOutputTokens: 1400,
-          responseMimeType: 'application/json',
-        },
+        model: VISION_MODEL,
+        temperature: 0,
+        max_tokens: 1400,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: MULKIYA_PROMPT },
+              ...dataUrls.flatMap((dataUrl, index) => [
+                { type: 'text', text: `MULKIYA ${index === 0 ? 'FRONT' : 'BACK'} IMAGE` },
+                { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } },
+              ]),
+            ],
+          },
+        ],
       }),
     },
   );
@@ -120,10 +115,7 @@ async function callGemini(dataUrls) {
   let parsed;
   try {
     const payload = JSON.parse(body);
-    const content = payload.candidates?.[0]?.content?.parts
-      ?.filter((part) => !part.thought && typeof part.text === 'string')
-      .map((part) => part.text)
-      .join('');
+    const content = payload.choices?.[0]?.message?.content;
     parsed = parseJsonContent(content);
   } catch (error) {
     if (error.message === 'The vision model did not return valid JSON.') throw error;
