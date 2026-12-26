@@ -10,7 +10,7 @@ A separate reception-facing intake project for UAE vehicle registration cards (M
 4. The vision model reads both sides together and extracts the registration and vehicle details into a private reception record.
 5. The system automatically saves the record to CRM and assigns it to the driver queue.
 6. The driver opens `/driver` and captures the front plate, back, left side, right side, and odometer/fuel cluster.
-7. Gemini matches the exterior plate to the Mulkiya and reads the odometer. A matching plate and readable odometer create the job automatically.
+7. The driver camera opens without a task picker. Gemini reads the five photos, matches the exterior plate to an active Mulkiya, and reads the odometer. A matching plate and readable odometer create the job automatically. If no active Mulkiya matches, a new intake is created and marked as waiting for the Mulkiya.
 8. The workflow progress is:
    - **Mulkiya scanned**
    - **Saved to CRM**
@@ -46,7 +46,7 @@ GEMINI_API_KEY=your_gemini_key_here
 For OpenRouter instead, set `VISION_PROVIDER=openrouter`, `VISION_BASE_URL=https://openrouter.ai/api/v1`,
 `VISION_MODEL=your-vision-model`, and `VISION_API_KEY=your_key_here`.
 
-The API key must stay on the server. Card images are held in memory during analysis and are not written to disk by this project. Workflow records are stored in `data/intakes.json` for this prototype; use a private database before production.
+The API key must stay on the server. Card images are held in memory during analysis and are not written to disk by this project. Set `SUPABASE_URL` and `SUPABASE_SECRET_KEY` to persist workflow records in the `reception_production_intakes` table. Without those variables, the app falls back to `data/intakes.json` for local development.
 
 Reception access is protected by `RECEPTION_PASSWORD`. The username defaults to `reception`; set `RECEPTION_USER` if needed. Driver access uses `DRIVER_USER` / `DRIVER_PASSWORD` and defaults to `driver` / `1234` until changed. The customer status endpoint remains public so customers can view their process screen without reception credentials.
 

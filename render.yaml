@@ -18,3 +18,7 @@ services:
         value: gemini
       - key: VISION_MODEL
         value: gemini-3.5-flash-lite
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false

@@ -320,9 +320,10 @@ async function verifyMulkia(dataUrl, expectedSide = 'front') {
 const DRIVER_INSPECTION_PROMPT = (details) => {
   const plate = objectOrEmpty(details?.plate);
   const vehicle = objectOrEmpty(details?.vehicle);
+  const hasRegisteredDetails = Boolean(details?.plate);
   return `
 You are the final vehicle inspection AI for a UAE workshop.
-The registered Mulkiya details are:
+${hasRegisteredDetails ? 'The registered Mulkiya details are:' : 'No registered Mulkiya is available yet. Read the vehicle details from the photos so the workshop can create a new intake.'}
 - plate number: ${plate.number || 'unknown'}
 - plate code: ${plate.code || 'unknown'}
 - emirate: ${plate.emirate || 'unknown'}
@@ -333,6 +334,10 @@ Analyze the five labeled vehicle photos. Return exactly this JSON:
   "carPlate": string|null,
   "carPlateNumber": string|null,
   "carPlateCode": string|null,
+  "vehicleMake": string|null,
+  "vehicleModel": string|null,
+  "vehicleYear": number|null,
+  "vehicleColor": string|null,
   "plateMatch": boolean,
   "plateConfidence": number|null,
   "odometerKm": number|null,
@@ -346,8 +351,9 @@ Analyze the five labeled vehicle photos. Return exactly this JSON:
 Rules:
 - Use the FRONT exterior image to read the vehicle plate. Normalize away spaces,
   hyphens, and punctuation when comparing it with the registered Mulkiya plate.
-- plateMatch is true only when the visible vehicle plate number and code match
-  the registered Mulkiya. If the plate is hidden, blurred, or different, use false.
+- plateMatch is true only when a registered Mulkiya is supplied and the visible
+  vehicle plate number and code match it. If no registered Mulkiya is supplied,
+  use false after reading the visible plate.
 - Read odometerKm only from the ODOMETER image. Return a number with no commas
   when it is clearly visible; use null when it cannot be read.
 - Use the other four images to describe exteriorCondition and warningLights.
@@ -395,6 +401,10 @@ async function inspectVehicle(details, imageDataUrls) {
     carPlate: raw.carPlate || null,
     carPlateNumber: raw.carPlateNumber || null,
     carPlateCode: raw.carPlateCode || null,
+    vehicleMake: raw.vehicleMake || null,
+    vehicleModel: raw.vehicleModel || null,
+    vehicleYear: raw.vehicleYear || null,
+    vehicleColor: raw.vehicleColor || null,
     plateMatch: raw.plateMatch === true && numberMatches && codeMatches,
     plateConfidence: typeof raw.plateConfidence === 'number' ? raw.plateConfidence : null,
     odometerKm: odometer,

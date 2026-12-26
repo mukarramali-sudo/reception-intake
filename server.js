@@ -11,6 +11,9 @@ const PORT = Number(process.env.PORT || 3030);
 const DATA_DIR = path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'intakes.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_TABLE = 'reception_production_intakes';
 const RECEPTION_USER = process.env.RECEPTION_USER || 'reception';
 const RECEPTION_PASSWORD = process.env.RECEPTION_PASSWORD || '';
 const DRIVER_USER = process.env.DRIVER_USER || 'driver';
@@ -38,7 +41,62 @@ function loadRecords() {
 
 let records = loadRecords();
 
-function persistRecords() {
+async function loadPersistentRecords() {
+  if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) return;
+  const response = await fetch(
+    `${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?select=id,created_at,record&order=created_at.desc&limit=1000`,
+    {
+      headers: {
+        apikey: SUPABASE_SECRET_KEY,
+        Authorization: `Bearer ${SUPABASE_SECRET_KEY}`,
+      },
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Supabase load failed (${response.status}).`);
+  }
+  const rows = await response.json();
+  if (!Array.isArray(rows)) throw new Error('Supabase returned an invalid intake list.');
+  records = rows
+    .map((row) => ({
+      ...(row.record && typeof row.record === 'object' ? row.record : {}),
+      id: row.record?.id || row.id,
+      createdAt: row.record?.createdAt || row.created_at || now(),
+    }))
+    .filter((record) => record.id);
+}
+
+const recordsReady = loadPersistentRecords().catch((error) => {
+  console.error('[storage-load]', error.message);
+});
+
+async function persistRecords() {
+  if (SUPABASE_URL && SUPABASE_SECRET_KEY) {
+    if (!records.length) return;
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_SECRET_KEY,
+        Authorization: `Bearer ${SUPABASE_SECRET_KEY}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal',
+      },
+      body: JSON.stringify(records.map((record) => ({
+        id: record.id,
+        rev: Number(record.rev || 0) + 1,
+        created_at: record.createdAt || now(),
+        record,
+        files: {},
+      }))),
+    });
+    if (!response.ok) {
+      throw new Error(`Supabase save failed (${response.status}).`);
+    }
+    records.forEach((record) => {
+      record.rev = Number(record.rev || 0) + 1;
+    });
+    return;
+  }
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.writeFileSync(DATA_FILE, JSON.stringify(records, null, 2));
 }
@@ -132,6 +190,8 @@ function customerProjection(record) {
     id: record.id,
     stage: record.stage,
     stageIndex: stageIndex(record.stage),
+    needsMulkiya: record.needsMulkiya === true,
+    stageLabel: record.needsMulkiya ? 'Mulkiya needed' : STAGES[stageIndex(record.stage)]?.label,
     city,
     plate: {
       code: cleanText(plate.code) || '—',
@@ -161,6 +221,8 @@ function receptionProjection(record) {
     ...customerProjection(record),
     customer: customerProjection(record),
     assignedDriver: record.driverUser || DRIVER_USER,
+    needsMulkiya: record.needsMulkiya === true,
+    source: record.source || 'reception-mulkia',
     jobNumber: record.jobNumber || null,
     inspection: record.inspection
       ? {
@@ -194,13 +256,107 @@ function validDetails(details) {
   return details && typeof details === 'object' && details.plate && details.vehicle;
 }
 
-function createIntakeRecord(details) {
+function normalizePlateValue(value) {
+  return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function inspectionMatchesDetails(inspection, details) {
+  const plate = details?.plate || {};
+  const expectedNumber = normalizePlateValue(plate.number);
+  const expectedCode = normalizePlateValue(plate.code);
+  const observedNumber = normalizePlateValue(inspection?.carPlateNumber);
+  const observedCode = normalizePlateValue(inspection?.carPlateCode);
+  const observedPlate = normalizePlateValue(inspection?.carPlate);
+  if (!expectedNumber || (!observedPlate && !observedNumber)) return false;
+
+  const numberMatches = observedNumber
+    ? observedNumber === expectedNumber
+    : observedPlate.includes(expectedNumber);
+  const codeMatches = !expectedCode
+    || (observedCode ? observedCode === expectedCode : observedPlate.includes(expectedCode));
+  return numberMatches && codeMatches;
+}
+
+function findMulkiyaMatch(inspection) {
+  const candidates = records.filter((record) => (
+    record.stage === 'driver'
+    && record.needsMulkiya !== true
+    && inspectionMatchesDetails(inspection, record.details)
+  ));
+  return candidates.length === 1 ? candidates[0] : null;
+}
+
+function findPendingDriverIntake(details) {
+  const candidates = records.filter((record) => (
+    record.needsMulkiya === true
+    && inspectionMatchesDetails({
+      carPlate: [details?.plate?.code, details?.plate?.number].filter(Boolean).join(' '),
+      carPlateNumber: details?.plate?.number,
+      carPlateCode: details?.plate?.code,
+    }, details)
+  ));
+  return candidates.length === 1 ? candidates[0] : null;
+}
+
+function detailsFromInspection(inspection) {
+  return {
+    mode: 'driver-inspection',
+    plate: {
+      number: inspection.carPlateNumber || inspection.carPlate || null,
+      code: inspection.carPlateCode || null,
+      emirate: null,
+      category: null,
+    },
+    owner: {
+      nameEn: null,
+      nameAr: null,
+      trafficFileNo: null,
+    },
+    vehicle: {
+      make: inspection.vehicleMake || null,
+      model: inspection.vehicleModel || null,
+      year: inspection.vehicleYear || null,
+      color: inspection.vehicleColor || null,
+      bodyType: null,
+      vin: null,
+      engineNo: null,
+      chassisNo: null,
+    },
+    registration: {
+      issueDate: null,
+      expiryDate: null,
+      registrationNo: null,
+    },
+    confidence: inspection.confidence ?? null,
+    rawText: inspection.rawText || '',
+    meta: {
+      ...(inspection.meta || {}),
+      source: 'driver-inspection',
+    },
+  };
+}
+
+function attachDriverInspection(record, inspection, slots) {
+  record.inspection = inspection;
+  record.driverUser = DRIVER_USER;
+  record.driverPhotos = slots.map((slot) => ({ slot, capturedAt: now() }));
+  record.updatedAt = now();
+}
+
+function createJob(record) {
+  record.stage = 'job';
+  record.needsMulkiya = false;
+  record.jobNumber = record.jobNumber || `JOB-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  record.jobCreatedAt = record.jobCreatedAt || now();
+}
+
+async function createIntakeRecord(details, options = {}) {
   const timestamp = now();
   const record = {
     id: `INT-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
     createdAt: timestamp,
     updatedAt: timestamp,
-    stage: 'driver',
+    stage: options.stage || 'driver',
     details,
     crmSavedAt: timestamp,
     driverUser: DRIVER_USER,
@@ -208,14 +364,20 @@ function createIntakeRecord(details) {
     driverPhotos: [],
     inspection: null,
     jobNumber: null,
+    source: options.source || 'reception-mulkia',
+    needsMulkiya: options.needsMulkiya === true,
   };
   records = [record, ...records];
-  persistRecords();
+  await persistRecords();
   return record;
 }
 
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
+app.use('/api', async (_request, _response, next) => {
+  await recordsReady;
+  next();
+});
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -238,6 +400,7 @@ app.get('/api/health', (_request, response) => {
       || (process.env.GEMINI_API_KEY ? 'gemini-3.5-flash-lite' : 'gpt-4o-mini'),
     loginConfigured: Boolean(RECEPTION_PASSWORD),
     driverConfigured: Boolean(DRIVER_PASSWORD),
+    storageConfigured: Boolean(SUPABASE_URL && SUPABASE_SECRET_KEY),
   });
 });
 
@@ -312,8 +475,31 @@ app.post('/api/scan-mulkia', requireReception, upload.fields([
       error.status = 502;
       throw error;
     }
-    const record = createIntakeRecord(details);
-    response.status(201).json({ details, intake: receptionProjection(record) });
+    let record = findPendingDriverIntake(details);
+    let linkedDriverPhotos = false;
+    if (record) {
+      record.details = details;
+      record.needsMulkiya = false;
+      record.crmSavedAt = record.crmSavedAt || now();
+      record.source = 'driver-inspection-linked';
+      if (record.inspection) {
+        record.inspection.plateMatch = true;
+        record.inspection.matchedMulkiya = true;
+        createJob(record);
+        linkedDriverPhotos = true;
+      } else {
+        record.stage = 'driver';
+      }
+      record.updatedAt = now();
+      await persistRecords();
+    } else {
+      record = await createIntakeRecord(details);
+    }
+    response.status(201).json({
+      details,
+      linkedDriverPhotos,
+      intake: receptionProjection(record),
+    });
   } catch (error) {
     console.error('[scan-mulkia]', error);
     response.status(error.status || 500).json({
@@ -345,6 +531,78 @@ app.get('/api/driver/intakes', requireDriver, (_request, response) => {
       .filter((record) => record.stage === 'driver' && (record.driverUser || DRIVER_USER) === DRIVER_USER)
       .map(driverProjection),
   });
+});
+
+app.post('/api/driver/inspection', requireDriver, upload.fields([
+  { name: 'front', maxCount: 1 },
+  { name: 'back', maxCount: 1 },
+  { name: 'left', maxCount: 1 },
+  { name: 'right', maxCount: 1 },
+  { name: 'odometer', maxCount: 1 },
+]), async (request, response) => {
+  const slots = ['front', 'back', 'left', 'right', 'odometer'];
+  const missing = slots.filter((slot) => !request.files?.[slot]?.[0]);
+  if (missing.length) {
+    return response.status(400).json({
+      error: `Capture all five photos before submitting: ${missing.join(', ')}.`,
+    });
+  }
+
+  try {
+    const dataUrls = slots.map((slot) => {
+      const file = request.files[slot][0];
+      return `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
+    });
+    const inspection = await inspectVehicle(null, dataUrls);
+    const odometerReady = Boolean(inspection.odometerKm);
+    if (!odometerReady) {
+      return response.status(422).json({
+        error: 'The odometer could not be read. Retake the odometer photo so the job can be created automatically.',
+        inspection,
+      });
+    }
+
+    const matched = findMulkiyaMatch(inspection);
+    if (matched) {
+      inspection.plateMatch = true;
+      inspection.matchedMulkiyaId = matched.id;
+      inspection.matchType = 'active-mulkiya';
+      attachDriverInspection(matched, inspection, slots);
+      createJob(matched);
+      await persistRecords();
+      return response.json({
+        ok: true,
+        matched: true,
+        createdNewIntake: false,
+        jobCreated: true,
+        jobNumber: matched.jobNumber,
+        intake: driverProjection(matched),
+      });
+    }
+
+    const details = detailsFromInspection(inspection);
+    const record = await createIntakeRecord(details, {
+      stage: 'mulkiya',
+      source: 'driver-no-mulkia',
+      needsMulkiya: true,
+    });
+    attachDriverInspection(record, inspection, slots);
+    inspection.plateMatch = false;
+    inspection.matchType = 'no-active-mulkiya';
+    await persistRecords();
+    return response.status(201).json({
+      ok: true,
+      matched: false,
+      createdNewIntake: true,
+      jobCreated: false,
+      intake: driverProjection(record),
+    });
+  } catch (error) {
+    console.error('[driver-camera-inspection]', error);
+    response.status(error.status || 502).json({
+      error: error.message || 'The AI could not read the vehicle photos.',
+    });
+  }
 });
 
 app.post('/api/driver/intakes/:id/inspection', requireDriver, upload.fields([
@@ -384,7 +642,7 @@ app.post('/api/driver/intakes/:id/inspection', requireDriver, upload.fields([
 
     const odometerReady = Boolean(inspection.odometerKm);
     if (!inspection.plateMatch || !odometerReady) {
-      persistRecords();
+      await persistRecords();
       const problems = [];
       if (!inspection.plateMatch) problems.push('the exterior plate does not match the Mulkiya');
       if (!odometerReady) problems.push('the odometer could not be read');
@@ -398,7 +656,7 @@ app.post('/api/driver/intakes/:id/inspection', requireDriver, upload.fields([
     record.stage = 'job';
     record.jobNumber = `JOB-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
     record.jobCreatedAt = now();
-    persistRecords();
+    await persistRecords();
     response.json({
       ok: true,
       jobCreated: true,
