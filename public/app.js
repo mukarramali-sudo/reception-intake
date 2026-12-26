@@ -16,6 +16,7 @@ const state = {
   cameraVerificationInFlight: false,
   cameraProbe: null,
   cameraLastSteadyAt: 0,
+  queueFilter: 'in-progress',
 };
 
 const WORKFLOW_STAGE_LABELS = [
@@ -84,7 +85,7 @@ function renderWorkflowTop(record = state.intake || state.records[0]) {
   const topSteps = $('#workflowTopSteps');
   if (!topSteps) return;
   const currentLabel = currentIndex >= 0
-    ? WORKFLOW_STAGE_LABELS[currentIndex] || 'Processing'
+    ? record?.customer?.stageLabel || WORKFLOW_STAGE_LABELS[currentIndex] || 'Processing'
     : 'Waiting for intake';
   if (topTitle) topTitle.textContent = record ? `${record.id} · ${currentLabel}` : 'Waiting for intake';
   if (topCurrent) topCurrent.textContent = currentLabel;
@@ -105,7 +106,7 @@ function renderWorkflowTop(record = state.intake || state.records[0]) {
 
 function renderTopStage(record = state.intake || state.records[0]) {
   const label = record
-    ? WORKFLOW_STAGE_LABELS[record.customer.stageIndex] || 'Processing'
+    ? record.customer.stageLabel || WORKFLOW_STAGE_LABELS[record.customer.stageIndex] || 'Processing'
     : 'Waiting for intake';
   const badge = $('#topStageBadge');
   const text = $('#topStageLabel');
@@ -536,7 +537,9 @@ function renderProcess(record) {
   const progressLabel = $('#workflowProgressLabel');
   if (progressFill) progressFill.style.width = `${progress}%`;
   if (progressLabel) {
-    progressLabel.textContent = customer.stage === 'job'
+    progressLabel.textContent = customer.needsMulkiya
+      ? 'Waiting for Mulkiya scan'
+      : customer.stage === 'job'
       ? 'Job created automatically'
       : customer.stage === 'driver'
         ? 'Assigned to driver · waiting for vehicle photos'
@@ -547,37 +550,67 @@ function renderProcess(record) {
   };
 }
 
+function setQueueFilter(filter) {
+  state.queueFilter = filter === 'completed' ? 'completed' : 'in-progress';
+  document.querySelectorAll('[data-queue-filter]').forEach((link) => {
+    link.classList.toggle('active', link.dataset.queueFilter === state.queueFilter);
+  });
+  document.querySelector('.nav-link[href="#new-intake"]')?.classList.remove('active');
+  renderQueue();
+}
+
 function renderQueue() {
   renderTopStage();
-  $('#queueCount').textContent = state.records.length;
-  const open = state.records.filter((record) => record.stage !== 'job').length;
-  const driver = state.records.filter((record) => record.stage === 'driver').length;
-  const jobs = state.records.filter((record) => record.stage === 'job').length;
-  $('#statOpen').textContent = open;
-  $('#statDriver').textContent = driver;
-  $('#statJobs').textContent = jobs;
+  const inProgress = state.records.filter((record) => record.stage !== 'job');
+  const completed = state.records.filter((record) => record.stage === 'job');
+  const visible = state.queueFilter === 'completed' ? completed : inProgress;
+  $('#queueInProgressCount').textContent = inProgress.length;
+  $('#queueCompletedCount').textContent = completed.length;
+  $('#statOpen').textContent = inProgress.length;
+  $('#statDriver').textContent = state.records.filter((record) => record.stage === 'driver').length;
+  $('#statJobs').textContent = completed.length;
+  $('#queueHeading').textContent = state.queueFilter === 'completed' ? 'Completed' : 'In progress';
+  $('#queueSubheading').textContent = state.queueFilter === 'completed'
+    ? 'Jobs created automatically and ready for workshop handoff.'
+    : 'Vehicles still moving through the intake workflow.';
 
-  if (!state.records.length) {
-    $('#queueList').innerHTML = '<div class="queue-empty">No intake records yet.</div>';
+  if (!visible.length) {
+    $('#queueList').innerHTML = state.queueFilter === 'completed'
+      ? '<div class="queue-empty">No completed jobs yet.</div>'
+      : '<div class="queue-empty">No vehicles are currently in progress.</div>';
     return;
   }
-  $('#queueList').innerHTML = state.records.map((record) => {
+  $('#queueList').innerHTML = visible.map((record) => {
     const customer = record.customer;
     const currentStage = customer.stages[customer.stageIndex] || customer.stages[0];
     const stageCount = Math.max(1, customer.stages.length);
     const progress = Math.round(((customer.stageIndex + 1) / stageCount) * 100);
-    const stageClass = record.stage === 'driver' ? 'driver' : record.stage === 'job' ? 'job' : '';
+    const stageClass = record.needsMulkiya
+      ? 'pending'
+      : record.stage === 'driver'
+        ? 'driver'
+        : record.stage === 'job'
+          ? 'job'
+          : '';
+    const stageLabel = record.needsMulkiya ? 'Mulkiya needed' : currentStage.shortLabel;
+    const autoLabel = record.needsMulkiya
+      ? 'Scan card next'
+      : record.stage === 'driver'
+        ? 'Driver assigned'
+        : record.stage === 'job'
+          ? 'Complete'
+          : 'Processing';
     return `<div class="queue-row">
       <div><span class="queue-id">${esc(record.id)}</span></div>
       <div class="queue-vehicle">${esc(customer.vehicle.label)}<small>${esc(customer.city)}</small></div>
       <div class="queue-plate">${esc(customer.plate.code)} · ${esc(customer.plate.number)}</div>
       <div class="queue-stage-cell">
         <div class="queue-stage-line">
-          <span class="queue-stage ${stageClass}">${esc(currentStage.shortLabel)}</span>
+          <span class="queue-stage ${stageClass}">${esc(stageLabel)}</span>
         </div>
         <div class="queue-progress-track"><span style="width:${progress}%"></span></div>
       </div>
-      <span class="queue-auto">${record.stage === 'driver' ? 'Driver assigned' : record.stage === 'job' ? 'Complete' : 'Processing'}</span>
+      <span class="queue-auto">${esc(autoLabel)}</span>
     </div>`;
   }).join('');
 }
@@ -633,6 +666,16 @@ $('#captureSideButton').addEventListener('click', () => captureCurrentSide(true)
 $('#rescanButton').addEventListener('click', resetIntake);
 $('#newIntakeTop').addEventListener('click', resetIntake);
 $('#refreshButton').addEventListener('click', loadRecords);
+document.querySelectorAll('[data-queue-filter]').forEach((link) => {
+  link.addEventListener('click', (event) => {
+    event.preventDefault();
+    setQueueFilter(link.dataset.queueFilter);
+    $('#queue').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+});
+document.querySelector('.nav-link[href="#new-intake"]')?.addEventListener('click', () => {
+  document.querySelectorAll('[data-queue-filter]').forEach((link) => link.classList.remove('active'));
+});
 $('#logoutButton').addEventListener('click', async () => {
   await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
   location.replace('/login');

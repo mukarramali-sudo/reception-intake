@@ -51,33 +51,8 @@ async function driverRequest(url, options) {
 }
 
 async function loadDriverQueue() {
-  try {
-    const body = await driverRequest('/api/driver/intakes');
-    driverState.records = body.intakes || [];
-    setDriverStage(driverState.records.length ? 'With driver for photos' : 'No vehicle assigned');
-    const queue = driver$('#driverQueue');
-    if (!driverState.records.length) {
-      queue.innerHTML = '<div class="driver-empty">No vehicles are waiting for driver photos.</div>';
-      return;
-    }
-    queue.innerHTML = driverState.records.map((record) => {
-      const plate = record.plate || {};
-      const vehicle = record.vehicle || {};
-      return `<article class="driver-card">
-        <div>
-          <h2>${driverEsc(plate.code || '')} · ${driverEsc(plate.number || 'Plate pending')}</h2>
-          <p>${driverEsc([vehicle.make, vehicle.model, vehicle.year].filter(Boolean).join(' ') || 'Vehicle details pending')}</p>
-          <p>Assigned automatically · ${driverEsc(record.id)}</p>
-        </div>
-        <button type="button" data-driver-id="${driverEsc(record.id)}">Start photos</button>
-      </article>`;
-    }).join('');
-    queue.querySelectorAll('[data-driver-id]').forEach((button) => {
-      button.addEventListener('click', () => openDriverInspection(button.dataset.driverId));
-    });
-  } catch (error) {
-    driverMessage(error.message, 'error');
-  }
+  setDriverStage('Camera ready');
+  await openDriverInspection();
 }
 
 function stopDriverCamera() {
@@ -94,15 +69,13 @@ function clearDriverPhotos() {
   driverState.step = 0;
 }
 
-async function openDriverInspection(id) {
-  const record = driverState.records.find((item) => item.id === id);
-  if (!record) return;
+async function openDriverInspection() {
   stopDriverCamera();
   clearDriverPhotos();
   driverState.submitting = false;
-  driverState.active = record;
-  driver$('#driverCameraTitle').textContent = `${record.plate?.code || ''} · ${record.plate?.number || 'Vehicle'} `;
-  driver$('#driverCameraSubtitle').textContent = 'Capture the front plate';
+  driverState.active = { cameraOnly: true };
+  driver$('#driverCameraTitle').textContent = 'Vehicle inspection';
+  driver$('#driverCameraSubtitle').textContent = 'Start with the front of the vehicle';
   driver$('#driverCamera').classList.remove('hidden');
   renderDriverSteps();
   try {
@@ -130,6 +103,8 @@ function renderDriverSteps() {
   const current = DRIVER_STEPS[driverState.step];
   driver$('#driverGuideLabel').textContent = current ? current.label.toUpperCase() : 'COMPLETE';
   driver$('#driverCameraSubtitle').textContent = current?.hint || 'Sending all photos to AI…';
+  const guide = driver$('#driverGuide');
+  if (guide) guide.className = `driver-guide guide-${current?.key || 'complete'}`;
   driver$('#driverProgress').innerHTML = `<strong>${Object.keys(driverState.files).length} / 5</strong> photos captured`;
   driver$('#driverSteps').innerHTML = DRIVER_STEPS.map((item, index) => {
     const state = driverState.files[item.key] ? 'done' : index === driverState.step ? 'current' : '';
@@ -181,25 +156,30 @@ function retakeDriverPhotos() {
 }
 
 async function submitDriverInspection() {
-  if (driverState.submitting || !driverState.active) return;
+  if (driverState.submitting) return;
   if (Object.keys(driverState.files).length !== DRIVER_STEPS.length) return;
   driverState.submitting = true;
   renderDriverSteps();
-  driverMessage('AI is matching the plate and reading the odometer…');
+  driver$('#driverCameraSubtitle').textContent = 'AI is matching this vehicle to the active Mulkiya records…';
   try {
     const form = new FormData();
     DRIVER_STEPS.forEach((step) => form.append(step.key, driverState.files[step.key], `${step.key}.jpg`));
-    const body = await driverRequest(`/api/driver/intakes/${encodeURIComponent(driverState.active.id)}/inspection`, {
+    const body = await driverRequest('/api/driver/inspection', {
       method: 'POST',
       body: form,
     });
     closeDriverInspection();
-    setDriverStage('Job created');
-    driverMessage(`Job ${body.jobNumber} created automatically. Plate matched and odometer recorded.`, 'success');
-    await loadDriverQueue();
+    if (body.matched) {
+      setDriverStage('Job created');
+      driverMessage(`Job ${body.jobNumber} created automatically. The AI matched the vehicle to the active Mulkiya.`, 'success');
+    } else {
+      setDriverStage('New intake created');
+      driverMessage(`New intake ${body.intake?.id || ''} created. No active Mulkiya matched, so reception can scan it next.`, 'success');
+    }
   } catch (error) {
     driverState.submitting = false;
     renderDriverSteps();
+    driver$('#driverCameraSubtitle').textContent = 'Retake the photo the AI could not verify';
     driverMessage(error.message + ' Retake the required photos and try again.', 'error');
   }
 }
@@ -208,6 +188,7 @@ driver$('#driverShutter').addEventListener('click', captureDriverPhoto);
 driver$('#driverFile').addEventListener('change', handleDriverFile);
 driver$('#driverRetake').addEventListener('click', retakeDriverPhotos);
 driver$('#driverClose').addEventListener('click', closeDriverInspection);
+driver$('#driverStart').addEventListener('click', openDriverInspection);
 driver$('#driverLogout').addEventListener('click', async (event) => {
   event.preventDefault();
   await fetch('/api/driver/logout', { method: 'POST' });
@@ -215,4 +196,3 @@ driver$('#driverLogout').addEventListener('click', async (event) => {
 });
 
 loadDriverQueue();
-window.setInterval(loadDriverQueue, 6000);

@@ -23,10 +23,15 @@
           <span class="nav-icon">＋</span>
           New intake
         </a>
-        <a class="nav-link" href="#queue">
-          <span class="nav-icon">▤</span>
-          Intake queue
-          <span id="queueCount" class="nav-count">0</span>
+        <a class="nav-link" href="#queue" data-queue-filter="in-progress">
+          <span class="nav-icon">◷</span>
+          In progress
+          <span id="queueInProgressCount" class="nav-count">0</span>
+        </a>
+        <a class="nav-link" href="#queue" data-queue-filter="completed">
+          <span class="nav-icon">✓</span>
+          Completed
+          <span id="queueCompletedCount" class="nav-count">0</span>
         </a>
       </nav>
 
@@ -221,7 +226,8 @@
         <div class="panel-heading queue-heading">
           <div>
             <p class="eyebrow">TODAY</p>
-            <h2>Intake queue</h2>
+            <h2 id="queueHeading">In progress</h2>
+            <p id="queueSubheading" class="queue-subheading">Vehicles still moving through the intake workflow.</p>
           </div>
           <button id="refreshButton" class="icon-button" type="button" title="Refresh queue">↻</button>
         </div>
@@ -231,6 +237,6 @@
       </section>
     </main>
   </div>
-  <script src="/app.js?v=workflow-v4"></script>
+  <script src="/app.js?v=workflow-v5"></script>
 </body>
 </html>

@@ -22,7 +22,7 @@ function render(data) {
   $('#customerLoading').classList.add('hidden');
   $('#customerError').classList.add('hidden');
   $('#customerStatus').classList.remove('hidden');
-  const stageLabel = data.stages[data.stageIndex]?.label || 'Processing';
+  const stageLabel = data.stageLabel || data.stages[data.stageIndex]?.label || 'Processing';
   $('#customerStageLabel').textContent = stageLabel;
   $('#customerCard').innerHTML = `
     <div class="customer-card">
@@ -38,7 +38,9 @@ function render(data) {
   `;
   const progress = Math.round(((data.stageIndex + 1) / Math.max(1, data.stages.length)) * 100);
   $('#customerProgressFill').style.width = `${progress}%`;
-  $('#customerProgressLabel').textContent = data.stage === 'job'
+  $('#customerProgressLabel').textContent = data.needsMulkiya
+    ? 'Waiting for Mulkiya scan'
+    : data.stage === 'job'
     ? 'Job created automatically'
     : data.stages[data.stageIndex]?.label || 'Processing';
   $('#customerTimeline').innerHTML = `
