@@ -17,13 +17,23 @@ const state = {
   cameraProbe: null,
   cameraLastSteadyAt: 0,
   queueFilter: 'in-progress',
+  selectedRecordId: '',
 };
 
 const WORKFLOW_STAGE_LABELS = [
-  'Mulkiya scanned',
-  'Moved to CRM',
-  'Moved to driver for photos',
-  'Job created',
+  'Card scanned',
+  'Saved to CRM',
+  'Vehicle photos',
+  'Job request',
+];
+
+const WORKFLOW_STAGE_ICONS = ['card', 'crm', 'car', 'job'];
+const PHOTO_SLOTS = [
+  ['front', 'Front'],
+  ['back', 'Rear'],
+  ['left', 'Left side'],
+  ['right', 'Right side'],
+  ['odometer', 'Odometer'],
 ];
 
 const $ = (selector) => document.querySelector(selector);
@@ -33,6 +43,22 @@ const esc = (value) => String(value ?? '—')
   .replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&#039;');
+
+function workflowIcon(name, size = 18) {
+  const paths = {
+    check: '<path d="m5 12 4 4L19 6"></path>',
+    card: '<rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 9h18M7 14h4"></path>',
+    crm: '<path d="M5 4h14v16H5z"></path><path d="m8 12 2.2 2.2L16 8.5"></path>',
+    car: '<path d="m4 15 1.5-5h13L20 15v4h-2v-2H6v2H4z"></path><path d="m7 10 1.5-3h7L17 10M7 15h.01M17 15h.01"></path>',
+    job: '<path d="M6 3h9l3 3v15H6z"></path><path d="M14 3v4h4M9 12h6M9 16h6"></path>',
+    owner: '<circle cx="12" cy="8" r="3"></circle><path d="M5 20c.5-3.3 2.8-5 7-5s6.5 1.7 7 5"></path>',
+    location: '<path d="M19 10c0 4.5-7 10-7 10S5 14.5 5 10a7 7 0 1 1 14 0Z"></path><circle cx="12" cy="10" r="2"></circle>',
+    gauge: '<path d="M4 17a8 8 0 1 1 16 0"></path><path d="m12 13 3-4M5 18h14"></path>',
+    photo: '<rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="8.5" cy="10" r="1.5"></circle><path d="m5 17 4.5-4 3 2 2-2 4.5 4"></path>',
+    power: '<path d="m13 2-8 11h6l-1 9 8-12h-6z"></path>',
+  };
+  return `<svg class="workflow-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.card}</svg>`;
+}
 
 async function request(url, options) {
   const response = await fetch(url, options);
@@ -98,7 +124,7 @@ function renderWorkflowTop(record = state.intake || state.records[0]) {
           ? 'current'
           : 'upcoming';
     return `<div class="workflow-top-step ${stepState}">
-      <span class="workflow-top-node">${stepState === 'complete' ? '✓' : index + 1}</span>
+      <span class="workflow-top-node">${stepState === 'complete' ? workflowIcon('check', 13) : workflowIcon(WORKFLOW_STAGE_ICONS[index], 13)}</span>
       <strong>${esc(label)}</strong>
     </div>`;
   }).join('');
@@ -113,6 +139,49 @@ function renderTopStage(record = state.intake || state.records[0]) {
   if (text) text.textContent = label;
   if (badge) badge.className = `top-stage ${record?.stage ? `stage-${record.stage}` : ''}`.trim();
   renderWorkflowTop(record);
+}
+
+function selectedRecord() {
+  return state.records.find((record) => record.id === state.selectedRecordId)
+    || state.intake
+    || state.records[0]
+    || null;
+}
+
+function valueOr(value, fallback = 'Not available') {
+  return value === 0 || value ? String(value) : fallback;
+}
+
+function formatDate(value) {
+  if (!value) return 'Not available';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? 'Not available'
+    : date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function formatTime(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? '—'
+    : date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+}
+
+function recordPhoto(record, slot) {
+  return record?.driverPhotos?.find((photo) => photo.slot === slot) || null;
+}
+
+function workflowStatus(record, index) {
+  const stageIndex = record?.customer?.stageIndex ?? -1;
+  if (index < stageIndex) return 'Done';
+  if (index > stageIndex) return index === 3 ? 'Pending' : 'Next';
+  if (record?.stage === 'job' && index === 3) return 'Created';
+  if (record?.needsMulkiya && index === 0) return 'Waiting';
+  if (index === 0) return 'Scanned';
+  if (index === 1) return 'Saved';
+  if (index === 2) return 'Waiting';
+  return 'In progress';
 }
 
 function readAsDataUrl(file) {
@@ -204,7 +273,7 @@ async function scanMulkia() {
     state.intake = result.intake;
     renderDetails();
     renderProcess(state.intake);
-    setMessage('Mulkiya saved to CRM and assigned to the driver automatically. Driver photos will advance this intake to a job.', 'success');
+    setMessage('Card saved to CRM and assigned to the driver automatically. Vehicle photos will advance this intake to a job request.', 'success');
     await loadRecords();
   } catch (error) {
     setMessage(error.message, 'error');
@@ -509,45 +578,155 @@ function renderDetails() {
 }
 
 function renderProcess(record) {
-  const content = $('#processContent');
+  if (record?.id) {
+    state.selectedRecordId = record.id;
+    state.intake = record;
+  }
+  renderSelectedIntake(record || selectedRecord());
+}
+
+function renderSelectedIntake(record = selectedRecord()) {
+  const empty = $('#selectedIntakeEmpty');
+  const content = $('#selectedIntakeContent');
+  if (!empty || !content) return;
   if (!record) {
-    $('#emptyProcess').classList.remove('hidden');
+    empty.classList.remove('hidden');
     content.classList.add('hidden');
-    renderTopStage();
+    renderTopStage(null);
     return;
   }
 
-  $('#emptyProcess').classList.add('hidden');
+  empty.classList.add('hidden');
   content.classList.remove('hidden');
+  const customer = record.customer || record;
+  const owner = record.owner || {};
+  const vehicle = record.vehicle || customer.vehicle || {};
+  const inspection = record.inspection || {};
+  const plate = customer.plate || {};
+  const stageLabel = record.needsMulkiya
+    ? 'Card needed'
+    : customer.stageLabel || WORKFLOW_STAGE_LABELS[customer.stageIndex] || 'Processing';
+  const photos = PHOTO_SLOTS.map(([slot, label]) => ({
+    slot,
+    label,
+    photo: recordPhoto(record, slot),
+  }));
+  const capturedPhotos = photos.filter(({ photo }) => photo?.capturedAt || photo?.available).length;
+  const powertrain = inspection.powertrain || vehicle.powertrain || 'Not read';
+  const bodyType = vehicle.bodyType || 'Not read';
+  const odometer = inspection.odometerKm
+    ? `${inspection.odometerKm} km`
+    : 'Not read';
+  const plateText = [plate.code, plate.number].filter(Boolean).join(' · ') || 'Not read';
+  const ownerName = owner.name || owner.nameEn || owner.nameAr || 'Owner not read';
+
+  $('#selectedIntakeTitle').textContent = customer.vehicle?.label || vehicle.label || 'Vehicle details';
+  $('#selectedIntakeSubtitle').textContent = `${record.id} · Updated ${formatTime(record.updatedAt || record.createdAt)}`;
+  $('#selectedStageBadge').textContent = stageLabel;
+  $('#selectedStageBadge').className = `selected-stage-badge ${record.stage || ''}`;
   renderTopStage(record);
-  const customer = record.customer;
-  $('#customerVehicle').innerHTML = `
-    ${plateLogo(customer.plate)}
-    <div><strong>${esc(customer.vehicle.label)}</strong><small>${esc(customer.city)} · customer-safe details</small></div>
+
+  $('#selectedIdentity').innerHTML = `
+    <div class="selected-vehicle">
+      ${plateLogo(plate)}
+      <div class="selected-vehicle-copy">
+        <span class="selected-kicker">VEHICLE</span>
+        <h3>${esc(customer.vehicle?.label || vehicle.label || 'Vehicle details pending')}</h3>
+        <p>${esc([vehicle.year, vehicle.color, vehicle.bodyType].filter(Boolean).join(' · ') || 'Vehicle details pending')}</p>
+      </div>
+    </div>
+    <div class="selected-identifiers">
+      <div class="identity-field">
+        ${workflowIcon('owner', 16)}
+        <span><small>Owner name</small><strong>${esc(ownerName)}</strong></span>
+      </div>
+      <div class="identity-field">
+        ${workflowIcon('card', 16)}
+        <span><small>Plate number</small><strong>${esc(plateText)}</strong></span>
+      </div>
+      <div class="identity-field">
+        ${workflowIcon('location', 16)}
+        <span><small>City / emirate</small><strong>${esc(customer.city || 'UAE')}</strong></span>
+      </div>
+    </div>
   `;
-  $('#timeline').innerHTML = customer.stages.map((stage) => `
-    <div class="timeline-row ${stage.state}">
-      <span class="timeline-dot"></span>
-      <span class="timeline-label">${esc(stage.label)}</span>
-      <span class="timeline-state">${stage.state === 'complete' ? 'Done' : stage.state === 'current' ? 'Current' : 'Next'}</span>
+
+  $('#selectedFacts').innerHTML = [
+    ['Plate number', plateText, 'card'],
+    ['Odometer', odometer, 'gauge'],
+    ['Powertrain', powertrain, 'power'],
+    ['Vehicle type', bodyType, 'car'],
+    ['Assigned driver', record.assignedDriver || 'Waiting for assignment', 'owner'],
+    ['Last updated', formatDate(record.updatedAt || record.createdAt), 'crm'],
+  ].map(([label, value, icon]) => `
+    <div class="selected-fact">
+      <span class="selected-fact-icon">${workflowIcon(icon, 16)}</span>
+      <span><small>${esc(label)}</small><strong>${esc(valueOr(value))}</strong></span>
     </div>
   `).join('');
-  const progress = Math.round(((customer.stageIndex + 1) / Math.max(1, customer.stages.length)) * 100);
-  const progressFill = $('#workflowProgressFill');
-  const progressLabel = $('#workflowProgressLabel');
-  if (progressFill) progressFill.style.width = `${progress}%`;
-  if (progressLabel) {
-    progressLabel.textContent = customer.needsMulkiya
-      ? 'Waiting for Mulkiya scan'
-      : customer.stage === 'job'
-      ? 'Job created automatically'
-      : customer.stage === 'driver'
-        ? 'Assigned to driver · waiting for vehicle photos'
-        : WORKFLOW_STAGE_LABELS[customer.stageIndex] || customer.stages[customer.stageIndex].label;
-  }
-  $('#customerScreenButton').onclick = () => {
-    window.open(`/customer.html?id=${encodeURIComponent(record.id)}`, '_blank', 'noopener,noreferrer');
-  };
+
+  $('#selectedPhotos').innerHTML = `
+    <div class="selected-section-heading">
+      <div>
+        <p class="eyebrow">VEHICLE INSPECTION</p>
+        <h3>Photos &amp; odometer</h3>
+      </div>
+      <span class="photo-count">${capturedPhotos} / ${PHOTO_SLOTS.length} captured</span>
+    </div>
+    <div class="photo-gallery">
+      ${photos.map(({ slot, label, photo }) => {
+        const captured = Boolean(photo?.capturedAt || photo?.available);
+        const image = photo?.url
+          ? `<img src="${esc(photo.url)}" alt="${esc(label)} photo">`
+          : `<span class="photo-placeholder">${workflowIcon(slot === 'odometer' ? 'gauge' : 'photo', 22)}</span>`;
+        const sublabel = slot === 'odometer' && inspection.odometerKm
+          ? `${esc(inspection.odometerKm)} km read`
+          : captured
+            ? 'Photo captured'
+            : 'Not captured';
+        return `<div class="photo-card ${captured ? 'captured' : 'pending'}">
+          <div class="photo-thumb">${image}<span class="photo-state">${captured ? '✓' : '—'}</span></div>
+          <strong>${esc(label)}</strong>
+          <small>${sublabel}</small>
+        </div>`;
+      }).join('')}
+    </div>
+  `;
+
+  $('#selectedWorkflow').innerHTML = `
+    <div class="selected-section-heading">
+      <div>
+        <p class="eyebrow">WORKFLOW STATUS</p>
+        <h3>Every handoff, clearly tracked</h3>
+      </div>
+    </div>
+    <div class="workflow-status-list">
+      ${WORKFLOW_STAGE_LABELS.map((label, index) => {
+        const customerStage = customer.stages?.[index];
+        const stepState = customerStage?.state || (
+          index < (customer.stageIndex ?? -1) ? 'complete'
+            : index === (customer.stageIndex ?? -1) ? 'current'
+              : 'upcoming'
+        );
+        return `<div class="workflow-status-row ${stepState}">
+          <span class="workflow-status-icon">${workflowIcon(WORKFLOW_STAGE_ICONS[index], 18)}</span>
+          <span class="workflow-status-copy"><strong>${esc(label)}</strong><small>${index === 0 ? 'Registration card read' : index === 1 ? 'Customer record stored' : index === 2 ? `${capturedPhotos} of ${PHOTO_SLOTS.length} vehicle photos` : 'Workshop request'}</small></span>
+          <b>${esc(workflowStatus(record, index))}</b>
+        </div>`;
+      }).join('')}
+    </div>
+  `;
+
+  const jobCreated = record.stage === 'job';
+  $('#selectedJobRequest').innerHTML = `
+    <span class="job-request-icon">${workflowIcon('job', 21)}</span>
+    <span class="job-request-copy">
+      <small>JOB REQUEST</small>
+      <strong>${esc(record.jobNumber || 'Waiting for job creation')}</strong>
+      <em>${jobCreated ? `Created ${formatDate(record.jobCreatedAt)}` : 'Created after vehicle photos are complete'}</em>
+    </span>
+    <b class="${jobCreated ? 'created' : 'pending'}">${jobCreated ? 'Created' : 'Pending'}</b>
+  `;
 }
 
 function setQueueFilter(filter) {
@@ -560,59 +739,41 @@ function setQueueFilter(filter) {
 }
 
 function renderQueue() {
-  renderTopStage();
   const inProgress = state.records.filter((record) => record.stage !== 'job');
   const completed = state.records.filter((record) => record.stage === 'job');
-  const visible = state.queueFilter === 'completed' ? completed : inProgress;
   $('#queueInProgressCount').textContent = inProgress.length;
   $('#queueCompletedCount').textContent = completed.length;
+  $('#queuePanelInProgressCount').textContent = inProgress.length;
+  $('#queuePanelCompletedCount').textContent = completed.length;
   $('#statOpen').textContent = inProgress.length;
   $('#statDriver').textContent = state.records.filter((record) => record.stage === 'driver').length;
   $('#statJobs').textContent = completed.length;
-  $('#queueHeading').textContent = state.queueFilter === 'completed' ? 'Completed' : 'In progress';
-  $('#queueSubheading').textContent = state.queueFilter === 'completed'
-    ? 'Jobs created automatically and ready for workshop handoff.'
-    : 'Vehicles still moving through the intake workflow.';
-
-  if (!visible.length) {
-    $('#queueList').innerHTML = state.queueFilter === 'completed'
-      ? '<div class="queue-empty">No completed jobs yet.</div>'
-      : '<div class="queue-empty">No vehicles are currently in progress.</div>';
-    return;
-  }
-  $('#queueList').innerHTML = visible.map((record) => {
-    const customer = record.customer;
-    const currentStage = customer.stages[customer.stageIndex] || customer.stages[0];
-    const stageCount = Math.max(1, customer.stages.length);
-    const progress = Math.round(((customer.stageIndex + 1) / stageCount) * 100);
-    const stageClass = record.needsMulkiya
-      ? 'pending'
-      : record.stage === 'driver'
-        ? 'driver'
-        : record.stage === 'job'
-          ? 'job'
-          : '';
-    const stageLabel = record.needsMulkiya ? 'Mulkiya needed' : currentStage.shortLabel;
-    const autoLabel = record.needsMulkiya
-      ? 'Scan card next'
-      : record.stage === 'driver'
-        ? 'Driver assigned'
-        : record.stage === 'job'
-          ? 'Complete'
-          : 'Processing';
-    return `<div class="queue-row">
-      <div><span class="queue-id">${esc(record.id)}</span></div>
-      <div class="queue-vehicle">${esc(customer.vehicle.label)}<small>${esc(customer.city)}</small></div>
-      <div class="queue-plate">${esc(customer.plate.code)} · ${esc(customer.plate.number)}</div>
-      <div class="queue-stage-cell">
-        <div class="queue-stage-line">
-          <span class="queue-stage ${stageClass}">${esc(stageLabel)}</span>
-        </div>
-        <div class="queue-progress-track"><span style="width:${progress}%"></span></div>
-      </div>
-      <span class="queue-auto">${esc(autoLabel)}</span>
-    </div>`;
-  }).join('');
+  const queueItem = (record) => {
+    const customer = record.customer || record;
+    const currentStage = customer.stages?.[customer.stageIndex] || customer.stages?.[0];
+    const stageLabel = record.needsMulkiya ? 'Card needed' : currentStage?.shortLabel || 'Processing';
+    const stageClass = record.needsMulkiya ? 'pending' : record.stage === 'driver' ? 'driver' : record.stage === 'job' ? 'job' : '';
+    const selected = selectedRecord()?.id === record.id;
+    const photos = (record.driverPhotos || []).filter((photo) => photo.capturedAt || photo.available).length;
+    const secondary = record.stage === 'job'
+      ? record.jobNumber || 'Job request created'
+      : `${photos} / ${PHOTO_SLOTS.length} photos · ${customer.city || 'UAE'}`;
+    return `<button type="button" class="queue-record ${selected ? 'active' : ''}" data-record-id="${esc(record.id)}">
+      <span class="queue-record-icon">${workflowIcon(WORKFLOW_STAGE_ICONS[customer.stageIndex] || 'card', 19)}</span>
+      <span class="queue-record-body">
+        <strong>${esc(customer.vehicle?.label || 'Vehicle details pending')}</strong>
+        <small>${esc(record.id)} · ${esc(customer.plate?.code || '—')} · ${esc(customer.plate?.number || '—')}</small>
+        <span class="queue-stage ${stageClass}">${esc(stageLabel)}</span>
+        <em>${esc(secondary)}</em>
+      </span>
+      <span class="queue-record-time">${formatTime(record.updatedAt || record.createdAt)}</span>
+    </button>`;
+  };
+  $('#queueInProgressList').innerHTML = inProgress.map(queueItem).join('')
+    || '<div class="queue-empty">No active intakes.</div>';
+  $('#queueCompletedList').innerHTML = completed.map(queueItem).join('')
+    || '<div class="queue-empty">No completed jobs yet.</div>';
+  renderSelectedIntake(selectedRecord());
 }
 
 async function loadRecords() {
@@ -622,12 +783,29 @@ async function loadRecords() {
       const refreshed = state.records.find((record) => record.id === state.intake.id);
       if (refreshed) {
         state.intake = refreshed;
-        renderProcess(refreshed);
       }
+    }
+    if (!state.records.some((record) => record.id === state.selectedRecordId)) {
+      state.selectedRecordId = state.intake?.id
+        || state.records.find((record) => record.stage !== 'job')?.id
+        || state.records[0]?.id
+        || '';
     }
     renderQueue();
   } catch (error) {
-    $('#queueList').innerHTML = `<div class="queue-empty">${esc(error.message)}</div>`;
+    $('#queueInProgressList').innerHTML = `<div class="queue-empty">${esc(error.message)}</div>`;
+    $('#queueCompletedList').innerHTML = '';
+  }
+}
+
+function selectRecord(id) {
+  const record = state.records.find((item) => item.id === id);
+  if (!record) return;
+  state.selectedRecordId = id;
+  state.intake = record;
+  renderQueue();
+  if (window.innerWidth < 850) {
+    $('#selectedIntake')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 }
 
@@ -653,19 +831,33 @@ function resetIntake() {
   $('#cameraPanel').classList.add('hidden');
   $('#dropzone').classList.remove('hidden');
   $('#detailsPanel').classList.add('hidden');
-  renderProcess(null);
+  renderSelectedIntake(selectedRecord());
   setMessage('');
   document.querySelector('#new-intake').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 $('#manualInput').addEventListener('change', (event) => pickFiles(event.target.files));
 $('#manualButton').addEventListener('click', () => $('#manualInput').click());
+$('#dropzone').addEventListener('dragover', (event) => {
+  event.preventDefault();
+  $('#dropzone').classList.add('dragging');
+});
+$('#dropzone').addEventListener('dragleave', () => $('#dropzone').classList.remove('dragging'));
+$('#dropzone').addEventListener('drop', (event) => {
+  event.preventDefault();
+  $('#dropzone').classList.remove('dragging');
+  pickFiles(event.dataTransfer?.files || []);
+});
 $('#startCamera').addEventListener('click', startCamera);
 $('#closeCamera').addEventListener('click', closeCamera);
 $('#captureSideButton').addEventListener('click', () => captureCurrentSide(true));
 $('#rescanButton').addEventListener('click', resetIntake);
 $('#newIntakeTop').addEventListener('click', resetIntake);
 $('#refreshButton').addEventListener('click', loadRecords);
+document.addEventListener('click', (event) => {
+  const recordButton = event.target.closest('[data-record-id]');
+  if (recordButton) selectRecord(recordButton.dataset.recordId);
+});
 document.querySelectorAll('[data-queue-filter]').forEach((link) => {
   link.addEventListener('click', (event) => {
     event.preventDefault();

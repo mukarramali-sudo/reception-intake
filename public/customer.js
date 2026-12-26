@@ -39,7 +39,7 @@ function render(data) {
   const progress = Math.round(((data.stageIndex + 1) / Math.max(1, data.stages.length)) * 100);
   $('#customerProgressFill').style.width = `${progress}%`;
   $('#customerProgressLabel').textContent = data.needsMulkiya
-    ? 'Waiting for Mulkiya scan'
+    ? 'Waiting for card scan'
     : data.stage === 'job'
     ? 'Job created automatically'
     : data.stages[data.stageIndex]?.label || 'Processing';
