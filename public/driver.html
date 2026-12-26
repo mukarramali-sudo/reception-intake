@@ -24,26 +24,27 @@
     .driver-camera-header strong { display:block; font-size:14px; }.driver-camera-header small { display:block; margin-top:4px; color:#cbd5e1; font-size:11px; }
     .driver-close { border:0; border-radius:8px; padding:7px 10px; color:#fff; background:#ffffff24; font-weight:700; }
     .driver-video-wrap { position:relative; flex:1; display:flex; align-items:center; justify-content:center; overflow:hidden; }.driver-video { width:100%; height:100%; object-fit:cover; }
-    .driver-guide { position:absolute; width:88%; max-width:560px; aspect-ratio:1.72; pointer-events:none; }
+    .driver-guide { position:absolute; width:91%; max-width:600px; aspect-ratio:1.72; pointer-events:none; }
     .driver-guide::before { content:""; position:absolute; inset:0; border:1px solid #d1fae533; border-radius:18px; box-shadow:0 0 0 9999px #00000070; }
     .driver-guide::after { content:""; position:absolute; inset:12px; border:1px dashed #86efac33; border-radius:13px; }
     .guide-art { display:none !important; }
     .guide-corner { position:absolute; z-index:3; width:28px; height:28px; border-color:#d1fae5; border-style:solid; filter:drop-shadow(0 1px 3px #000); }
     .guide-corner-tl { top:-1px; left:-1px; border-width:2px 0 0 2px; }.guide-corner-tr { top:-1px; right:-1px; border-width:2px 2px 0 0; }.guide-corner-bl { bottom:-1px; left:-1px; border-width:0 0 2px 2px; }.guide-corner-br { right:-1px; bottom:-1px; border-width:0 2px 2px 0; }
-    .guide-mode { position:absolute; z-index:2; inset:15% 8% 17%; display:none; align-items:center; justify-content:center; }
+    .guide-mode { position:absolute; z-index:2; inset:8% 3% 10%; display:none; align-items:center; justify-content:center; }
     .guide-front .guide-mode-front, .guide-back .guide-mode-front, .guide-left .guide-mode-side, .guide-right .guide-mode-side, .guide-odometer .guide-mode-odometer { display:flex; }
     .guide-front .guide-axis, .guide-front .guide-horizon, .guide-front .guide-plate-target, .guide-back .guide-axis, .guide-back .guide-horizon, .guide-back .guide-plate-target { display:none; }
-    .guide-reference-art, .guide-side-reference-art, .guide-odometer-reference-art { position:absolute; z-index:1; width:112%; height:108%; overflow:visible; filter:drop-shadow(0 5px 9px #000b); }
+    .guide-reference-art, .guide-side-reference-art, .guide-odometer-reference-art { position:absolute; z-index:1; width:105%; height:112%; overflow:visible; filter:drop-shadow(0 5px 10px #000d); }
     .guide-reference-art path, .guide-reference-art rect, .guide-reference-art circle, .guide-reference-art line { vector-effect:non-scaling-stroke; }
     .guide-side-reference-art path, .guide-side-reference-art rect, .guide-side-reference-art circle, .guide-side-reference-art line, .guide-odometer-reference-art path, .guide-odometer-reference-art rect, .guide-odometer-reference-art circle, .guide-odometer-reference-art line { vector-effect:non-scaling-stroke; }
-    .reference-body { fill:#050607; stroke:#f8fafc; stroke-width:3; }
-    .reference-glass { fill:#111827; stroke:#f8fafc; stroke-width:2.5; }
-    .reference-line { fill:none; stroke:#f8fafc; stroke-width:2.5; }
-    .reference-light { fill:#f8fafc; stroke:#050607; stroke-width:2; }
-    .reference-red { fill:#fb7185; stroke:#f8fafc; stroke-width:2; }
-    .reference-grille { fill:#f8fafc; stroke:#050607; stroke-width:2; }
-    .reference-grille-line { stroke:#050607; stroke-width:2.5; stroke-linecap:round; }
-    .reference-tire { fill:#050607; stroke:#f8fafc; stroke-width:2.5; }
+    .reference-canvas { fill:#f8fafc; stroke:none; }
+    .reference-body { fill:#050607; stroke:#f8fafc; stroke-width:4; }
+    .reference-glass { fill:#050607; stroke:#f8fafc; stroke-width:3; }
+    .reference-line { fill:none; stroke:#f8fafc; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+    .reference-light { fill:#f8fafc; stroke:#050607; stroke-width:3; }
+    .reference-red { fill:#fb7185; stroke:#f8fafc; stroke-width:2.5; }
+    .reference-grille { fill:#f8fafc; stroke:#050607; stroke-width:3; }
+    .reference-grille-line { stroke:#050607; stroke-width:3; stroke-linecap:round; }
+    .reference-tire { fill:#050607; stroke:#f8fafc; stroke-width:3; }
     .reference-front-detail, .reference-back-detail { display:none; }
     .guide-front .reference-front-detail, .guide-back .reference-back-detail { display:block; }
     .guide-reference-art, .guide-side-reference-art, .guide-odometer-reference-art { display:none; }
@@ -103,30 +104,37 @@
          <span class="guide-corner guide-corner-bl"></span>
          <span class="guide-corner guide-corner-br"></span>
          <div class="guide-mode guide-mode-front">
-           <svg class="guide-reference-art" viewBox="0 0 600 330" aria-hidden="true">
-             <path class="reference-body" d="M91 263l10-73c2-15 12-25 29-30l46-14 31-62c8-17 24-26 45-28 14-1 27-2 48-2s34 1 48 2c21 2 37 11 45 28l31 62 46 14c17 5 27 15 29 30l10 73H91Z"/>
-             <path class="reference-glass" d="M194 145l28-54c7-13 18-20 34-22 13-1 24-2 44-2s31 1 44 2c16 2 27 9 34 22l28 54H194Z"/>
-             <path class="reference-line" d="M300 68v77M159 163h282M111 222h378M137 244h326"/>
-             <path class="reference-line" d="M185 145l-20 24M415 145l20 24"/>
+            <svg class="guide-reference-art" viewBox="0 0 600 380" aria-hidden="true">
+              <path class="reference-body" d="M91 316c1-35 8-66 24-88 11-15 27-25 49-31l28-72c12-31 35-51 68-61 22-7 45-10 70-10s48 3 70 10c33 10 56 30 68 61l28 72c22 6 38 16 49 31 16 22 23 53 24 88l-16 31H107Z"/>
+              <path class="reference-glass" d="M174 161l29-70c9-22 27-36 51-43 14-4 29-6 46-6s32 2 46 6c24 7 42 21 51 43l29 70H174Z"/>
+              <path class="reference-line" d="M300 42v119M171 178h258M116 268h368M99 316h402"/>
+              <path class="reference-line" d="M174 161l-26 31M426 161l26 31"/>
              <g class="reference-front-detail">
-               <path class="reference-light" d="M123 177c18-12 39-12 57-2l-7 29c-19 6-37 4-53-7Z"/>
-               <path class="reference-light" d="M477 177c-18-12-39-12-57-2l7 29c19 6 37 4 53-7Z"/>
-               <rect class="reference-grille" x="225" y="170" width="150" height="67" rx="18"/>
-               <path class="reference-grille-line" d="M248 188h104M241 201h118M237 214h126"/>
-               <path class="reference-light" d="M246 250h108l-12 13H258Z"/>
-               <circle class="reference-light" cx="160" cy="228" r="13"/>
-               <circle class="reference-light" cx="440" cy="228" r="13"/>
+                <path class="reference-body" d="M107 187c-28-7-48 4-57 28l-5 19 52 7Z"/>
+                <path class="reference-body" d="M493 187c28-7 48 4 57 28l5 19-52 7Z"/>
+                <path class="reference-light" d="M119 217c22-16 54-16 78-3l-9 34c-25 8-50 5-72-9Z"/>
+                <path class="reference-light" d="M481 217c-22-16-54-16-78-3l9 34c25 8 50 5 72-9Z"/>
+                <path class="reference-line" d="M135 229c17-8 35-8 51-1M465 229c-17-8-35-8-51-1"/>
+                <path class="reference-grille" d="M207 213c20-12 43-18 93-18s73 6 93 18l-10 70H217Z"/>
+                <path class="reference-grille-line" d="M231 227h138M224 242h152M220 258h160M218 274h164"/>
+                <path class="reference-line" d="M300 198v83"/>
+                <path class="reference-light" d="M260 296h80l-9 23h-62Z"/>
+                <rect class="reference-grille" x="256" y="302" width="88" height="25" rx="3"/>
+                <path class="reference-grille-line" d="M269 314h62"/>
+                <circle class="reference-light" cx="151" cy="287" r="12"/>
+                <circle class="reference-light" cx="449" cy="287" r="12"/>
              </g>
              <g class="reference-back-detail">
-               <path class="reference-red" d="M123 177c18-12 39-12 57-2l-7 29c-19 6-37 4-53-7Z"/>
-               <path class="reference-red" d="M477 177c-18-12-39-12-57-2l7 29c19 6 37 4 53-7Z"/>
-               <rect class="reference-grille" x="244" y="184" width="112" height="53" rx="7"/>
-               <path class="reference-grille-line" d="M258 200h84M258 214h84"/>
-               <path class="reference-line" d="M220 168h160M213 247h174"/>
+                <path class="reference-red" d="M119 217c22-16 54-16 78-3l-9 34c-25 8-50 5-72-9Z"/>
+                <path class="reference-red" d="M481 217c-22-16-54-16-78-3l9 34c25 8 50 5 72-9Z"/>
+                <path class="reference-grille" d="M221 225h158l-8 55H229Z"/>
+                <path class="reference-grille-line" d="M242 242h116M240 257h120"/>
+                <path class="reference-line" d="M198 204h204M205 293h190"/>
+                <rect class="reference-grille" x="256" y="302" width="88" height="25" rx="3"/>
              </g>
-             <path class="reference-line" d="M126 262h348"/>
-             <circle class="reference-tire" cx="146" cy="264" r="25"/>
-             <circle class="reference-tire" cx="454" cy="264" r="25"/>
+              <path class="reference-line" d="M126 347h348"/>
+              <circle class="reference-tire" cx="146" cy="320" r="28"/>
+              <circle class="reference-tire" cx="454" cy="320" r="28"/>
            </svg>
            <span class="guide-axis"></span>
            <span class="guide-horizon"></span>
