@@ -67,6 +67,7 @@ Return exactly this JSON object:
 {
   "isMulkia": boolean,
   "side": "front"|"back"|"other",
+  "allCornersVisible": boolean,
   "confidence": number,
   "reason": string
 }
@@ -83,8 +84,11 @@ Classify the side by the fields that are visible, not by the card title or color
 If vehicle-detail fields are visible, call it BACK even if the header says
 "vehicle registration". If owner/plate fields are visible, call it FRONT.
 Set side to other only when those fields cannot be read because of glare, blur,
-or angle. Do not guess that another card is a Mulkiya. Return only JSON, without
-markdown or explanation outside it.
+or angle. Set allCornersVisible to true only when all four outer corners of the
+physical card are visible in the image with no edge cropped out or hidden.
+It is false if any corner is outside the image, outside the guide, covered, or
+too blurred to confirm. Do not guess that another card is a Mulkiya. Return only
+JSON, without markdown or explanation outside it.
 `;
 
 function objectOrEmpty(value) {
@@ -285,13 +289,16 @@ async function verifyMulkia(dataUrl, expectedSide = 'front') {
   const side = expectedSide === 'back' ? 'back' : 'front';
   const raw = await callVision([dataUrl], MULKIYA_VERIFY_PROMPT(side), 350);
   const detectedSide = ['front', 'back', 'other'].includes(raw.side) ? raw.side : 'other';
+  const allCornersVisible = raw.allCornersVisible === true;
   const confidence = typeof raw.confidence === 'number'
     ? Math.max(0, Math.min(1, raw.confidence))
     : null;
   return {
     // A front image must never be accepted as the back (or vice versa).
     // Unknown-side images are rejected so the same side cannot be saved twice.
-    isMulkia: raw.isMulkia === true && detectedSide === side,
+    isMulkia: raw.isMulkia === true,
+    allCornersVisible,
+    accepted: raw.isMulkia === true && allCornersVisible && detectedSide === side,
     side: detectedSide,
     confidence,
     reason: typeof raw.reason === 'string' ? raw.reason.slice(0, 160) : '',
