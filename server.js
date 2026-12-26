@@ -25,10 +25,10 @@ const SESSION_SECRET = process.env.SESSION_SECRET
   || crypto.createHash('sha256').update(`${RECEPTION_PASSWORD}|${__dirname}`).digest('hex');
 
 const STAGES = [
-  { key: 'mulkiya', label: 'Mulkiya scanned', shortLabel: 'Mulkiya' },
+  { key: 'mulkiya', label: 'Card scanned', shortLabel: 'Card' },
   { key: 'crm', label: 'Saved to CRM', shortLabel: 'CRM' },
-  { key: 'driver', label: 'With driver for photos', shortLabel: 'Driver photos' },
-  { key: 'job', label: 'Job created', shortLabel: 'Job created' },
+  { key: 'driver', label: 'Vehicle photos', shortLabel: 'Photos' },
+  { key: 'job', label: 'Job request', shortLabel: 'Job' },
 ];
 
 function loadRecords() {
@@ -60,6 +60,11 @@ async function loadPersistentRecords() {
   records = rows
     .map((row) => ({
       ...(row.record && typeof row.record === 'object' ? row.record : {}),
+      files: row.files && typeof row.files === 'object'
+        ? row.files
+        : row.record?.files && typeof row.record.files === 'object'
+          ? row.record.files
+          : {},
       id: row.record?.id || row.id,
       createdAt: row.record?.createdAt || row.created_at || now(),
     }))
@@ -81,13 +86,16 @@ async function persistRecords() {
         'Content-Type': 'application/json',
         Prefer: 'resolution=merge-duplicates,return=minimal',
       },
-      body: JSON.stringify(records.map((record) => ({
-        id: record.id,
-        rev: Number(record.rev || 0) + 1,
-        created_at: record.createdAt || now(),
-        record,
-        files: {},
-      }))),
+      body: JSON.stringify(records.map((record) => {
+        const { files = {}, ...recordWithoutFiles } = record;
+        return {
+          id: record.id,
+          rev: Number(record.rev || 0) + 1,
+          created_at: record.createdAt || now(),
+          record: recordWithoutFiles,
+          files,
+        };
+      })),
     });
     if (!response.ok) {
       throw new Error(`Supabase save failed (${response.status}).`);
@@ -191,7 +199,7 @@ function customerProjection(record) {
     stage: record.stage,
     stageIndex: stageIndex(record.stage),
     needsMulkiya: record.needsMulkiya === true,
-    stageLabel: record.needsMulkiya ? 'Mulkiya needed' : STAGES[stageIndex(record.stage)]?.label,
+    stageLabel: record.needsMulkiya ? 'Card needed' : STAGES[stageIndex(record.stage)]?.label,
     city,
     plate: {
       code: cleanText(plate.code) || '—',
@@ -202,6 +210,10 @@ function customerProjection(record) {
       make: make || 'Vehicle',
       model: model || 'Model pending',
       label: [make, model].filter(Boolean).join(' ') || 'Vehicle details pending',
+      year: vehicle.year || null,
+      color: cleanText(vehicle.color) || null,
+      bodyType: cleanText(vehicle.bodyType) || null,
+      powertrain: cleanText(vehicle.powertrain || vehicle.fuelType) || null,
     },
     stages: STAGES.map((item, index) => ({
       ...item,
@@ -215,24 +227,75 @@ function customerProjection(record) {
 }
 
 function receptionProjection(record) {
+  const details = record.details || {};
+  const customer = customerProjection(record);
+  const owner = details.owner || {};
+  const registration = details.registration || {};
+  const vehicle = details.vehicle || {};
+  const inspection = record.inspection || null;
+  const photoSlots = ['front', 'back', 'left', 'right', 'odometer'];
+  const driverPhotos = Array.isArray(record.driverPhotos) ? record.driverPhotos : [];
+
   return {
-    // Queue and status responses intentionally contain no owner, VIN, dates,
-    // traffic file number, or OCR transcript. The full record stays server-side.
-    ...customerProjection(record),
-    customer: customerProjection(record),
+    // Reception can see the operational vehicle details, while raw OCR text and
+    // the original card payload remain server-side.
+    ...customer,
+    customer,
+    owner: {
+      name: cleanText(owner.nameEn || owner.nameAr) || 'Owner not read',
+      nameEn: cleanText(owner.nameEn) || null,
+      nameAr: cleanText(owner.nameAr) || null,
+      trafficFileNo: cleanText(owner.trafficFileNo) || null,
+    },
+    vehicle: {
+      ...customer.vehicle,
+      vin: cleanText(vehicle.vin) || null,
+      chassisNo: cleanText(vehicle.chassisNo) || null,
+      engineNo: cleanText(vehicle.engineNo) || null,
+      powertrain: cleanText(
+        inspection?.powertrain || vehicle.powertrain || vehicle.fuelType,
+      ) || null,
+    },
+    registration: {
+      issueDate: cleanText(registration.issueDate) || null,
+      expiryDate: cleanText(registration.expiryDate) || null,
+      registrationNo: cleanText(registration.registrationNo) || null,
+    },
     assignedDriver: record.driverUser || DRIVER_USER,
     needsMulkiya: record.needsMulkiya === true,
     source: record.source || 'reception-mulkia',
     jobNumber: record.jobNumber || null,
-    inspection: record.inspection
+    createdAt: record.createdAt || null,
+    updatedAt: record.updatedAt || null,
+    crmSavedAt: record.crmSavedAt || null,
+    driverAssignedAt: record.driverAssignedAt || null,
+    jobCreatedAt: record.jobCreatedAt || null,
+    inspection: inspection
       ? {
-        plateMatch: record.inspection.plateMatch === true,
-        odometerKm: record.inspection.odometerKm || null,
-        fuelLevel: record.inspection.fuelLevel || null,
-        exteriorCondition: record.inspection.exteriorCondition || null,
-        warningLights: record.inspection.warningLights || [],
+        plateMatch: inspection.plateMatch === true,
+        odometerKm: inspection.odometerKm || null,
+        fuelLevel: inspection.fuelLevel || null,
+        powertrain: inspection.powertrain || vehicle.powertrain || vehicle.fuelType || null,
+        vehicleMake: inspection.vehicleMake || null,
+        vehicleModel: inspection.vehicleModel || null,
+        vehicleYear: inspection.vehicleYear || null,
+        vehicleColor: inspection.vehicleColor || null,
+        exteriorCondition: inspection.exteriorCondition || null,
+        warningLights: inspection.warningLights || [],
+        confidence: inspection.confidence ?? null,
       }
       : null,
+    driverPhotos: photoSlots.map((slot) => {
+      const captured = driverPhotos.find((photo) => photo.slot === slot);
+      return {
+        slot,
+        capturedAt: captured?.capturedAt || null,
+        available: Boolean(record.files?.[slot]?.data),
+        url: record.files?.[slot]?.data
+          ? `/api/intakes/${encodeURIComponent(record.id)}/photos/${slot}`
+          : null,
+      };
+    }),
   };
 }
 
@@ -321,6 +384,7 @@ function detailsFromInspection(inspection) {
       year: inspection.vehicleYear || null,
       color: inspection.vehicleColor || null,
       bodyType: null,
+      powertrain: inspection.powertrain || null,
       vin: null,
       engineNo: null,
       chassisNo: null,
@@ -339,10 +403,19 @@ function detailsFromInspection(inspection) {
   };
 }
 
-function attachDriverInspection(record, inspection, slots) {
+function attachDriverInspection(record, inspection, slots, files = {}) {
   record.inspection = inspection;
   record.driverUser = DRIVER_USER;
   record.driverPhotos = slots.map((slot) => ({ slot, capturedAt: now() }));
+  record.files = record.files || {};
+  slots.forEach((slot) => {
+    const file = files?.[slot]?.[0];
+    if (!file) return;
+    record.files[slot] = {
+      mime: file.mimetype,
+      data: file.buffer.toString('base64'),
+    };
+  });
   record.updatedAt = now();
 }
 
@@ -570,7 +643,7 @@ app.post('/api/driver/inspection', requireDriver, upload.fields([
       inspection.plateMatch = true;
       inspection.matchedMulkiyaId = matched.id;
       inspection.matchType = 'active-mulkiya';
-      attachDriverInspection(matched, inspection, slots);
+       attachDriverInspection(matched, inspection, slots, request.files);
       createJob(matched);
       await persistRecords();
       return response.json({
@@ -589,7 +662,7 @@ app.post('/api/driver/inspection', requireDriver, upload.fields([
       source: 'driver-no-mulkia',
       needsMulkiya: true,
     });
-    attachDriverInspection(record, inspection, slots);
+     attachDriverInspection(record, inspection, slots, request.files);
     inspection.plateMatch = false;
     inspection.matchType = 'no-active-mulkiya';
     await persistRecords();
@@ -638,10 +711,7 @@ app.post('/api/driver/intakes/:id/inspection', requireDriver, upload.fields([
       return `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
     });
     const inspection = await inspectVehicle(record.details, dataUrls);
-    record.inspection = inspection;
-    record.driverUser = DRIVER_USER;
-    record.driverPhotos = slots.map((slot) => ({ slot, capturedAt: now() }));
-    record.updatedAt = now();
+     attachDriverInspection(record, inspection, slots, request.files);
 
     const odometerReady = Boolean(inspection.odometerKm);
     if (!inspection.plateMatch || !odometerReady) {
@@ -682,6 +752,18 @@ app.get('/api/intakes/:id', requireReception, (request, response) => {
   const record = records.find((item) => item.id === request.params.id);
   if (!record) return response.status(404).json({ error: 'Intake not found.' });
   response.json(receptionProjection(record));
+});
+
+app.get('/api/intakes/:id/photos/:slot', requireReception, (request, response) => {
+  const record = records.find((item) => item.id === request.params.id);
+  const slot = ['front', 'back', 'left', 'right', 'odometer'].includes(request.params.slot)
+    ? request.params.slot
+    : null;
+  const file = slot && record?.files?.[slot];
+  if (!record || !file?.data) return response.status(404).end();
+  response.setHeader('Cache-Control', 'private, max-age=300');
+  response.type(file.mime || 'image/jpeg');
+  response.send(Buffer.from(file.data, 'base64'));
 });
 
 app.get('/api/intakes/:id/customer', (request, response) => {

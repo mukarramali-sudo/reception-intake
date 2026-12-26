@@ -336,9 +336,10 @@ Analyze the five labeled vehicle photos. Return exactly this JSON:
   "carPlateCode": string|null,
   "vehicleMake": string|null,
   "vehicleModel": string|null,
-  "vehicleYear": number|null,
-  "vehicleColor": string|null,
-  "plateMatch": boolean,
+   "vehicleYear": number|null,
+   "vehicleColor": string|null,
+   "powertrain": "Petrol"|"Diesel"|"Hybrid"|"EV"|"Electric"|"Unknown"|null,
+   "plateMatch": boolean,
   "plateConfidence": number|null,
   "odometerKm": number|null,
   "fuelLevel": string|null,
@@ -354,9 +355,12 @@ Rules:
 - plateMatch is true only when a registered Mulkiya is supplied and the visible
   vehicle plate number and code match it. If no registered Mulkiya is supplied,
   use false after reading the visible plate.
-- Read odometerKm only from the ODOMETER image. Return a number with no commas
-  when it is clearly visible; use null when it cannot be read.
-- Use the other four images to describe exteriorCondition and warningLights.
+ - Read odometerKm only from the ODOMETER image. Return a number with no commas
+   when it is clearly visible; use null when it cannot be read.
+ - Classify the powertrain as Petrol, Diesel, Hybrid, EV, or Electric only when it
+   is visible on the vehicle/card or otherwise clearly identified. Use Unknown when
+   it cannot be determined; never guess.
+ - Use the other four images to describe exteriorCondition and warningLights.
 - Do not invent values. Return only JSON, with no markdown or commentary.
 `;
 };
@@ -405,6 +409,7 @@ async function inspectVehicle(details, imageDataUrls) {
     vehicleModel: raw.vehicleModel || null,
     vehicleYear: raw.vehicleYear || null,
     vehicleColor: raw.vehicleColor || null,
+    powertrain: raw.powertrain || null,
     plateMatch: raw.plateMatch === true && numberMatches && codeMatches,
     plateConfidence: typeof raw.plateConfidence === 'number' ? raw.plateConfidence : null,
     odometerKm: odometer,
