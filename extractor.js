@@ -72,11 +72,12 @@ Return exactly this JSON object:
 }
 
 This is a UAE vehicle registration card (Mulkiya) checker. Set isMulkia to true
-ONLY when the visible document is clearly a UAE vehicle registration card, not an
+when the visible document is clearly a UAE vehicle registration card, not an
 Emirates ID, driving licence, bank card, passport, phone screen, paper, or random
-object. The expected side is ${expectedSide}. Set side to other and isMulkia to
-false when it is not clearly a Mulkiya or the side cannot be identified. Do not
-guess. Return only JSON, without markdown or explanation outside the object.
+object. The expected side is ${expectedSide}. Set side to front or back only when
+that side is clear; use other when glare or angle makes the side uncertain. A
+clearly visible Mulkiya can still have side "other". Do not guess that another
+card is a Mulkiya. Return only JSON, without markdown or explanation outside it.
 `;
 
 function objectOrEmpty(value) {
@@ -281,7 +282,10 @@ async function verifyMulkia(dataUrl, expectedSide = 'front') {
     ? Math.max(0, Math.min(1, raw.confidence))
     : null;
   return {
-    isMulkia: raw.isMulkia === true && detectedSide === side,
+    // Do not reject a genuine card merely because Gemini cannot confidently
+    // tell which side it is. Reject an explicitly identified opposite side,
+    // while allowing "other"/unknown for real-world glare and camera angles.
+    isMulkia: raw.isMulkia === true && detectedSide !== (side === 'front' ? 'back' : 'front'),
     side: detectedSide,
     confidence,
     reason: typeof raw.reason === 'string' ? raw.reason.slice(0, 160) : '',
