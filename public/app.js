@@ -461,7 +461,6 @@ function renderDetails() {
     badge.className = 'confidence-badge';
   }
   $('#detailsPanel').classList.remove('hidden');
-  if ($('#saveButton')) $('#saveButton').disabled = false;
 }
 
 function renderProcess(record) {
@@ -502,56 +501,6 @@ function renderProcess(record) {
   };
 }
 
-async function saveToCrm() {
-  if (!state.details || state.busy) return;
-  state.busy = true;
-  $('#saveButton').disabled = true;
-  $('#saveButton').textContent = 'Saving…';
-  try {
-    state.intake = await request('/api/intakes', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ details: state.details }),
-    });
-    renderProcess(state.intake);
-    setMessage('Saved to CRM. The customer display is ready.', 'success');
-    await loadRecords();
-  } catch (error) {
-    setMessage(error.message, 'error');
-    $('#saveButton').disabled = false;
-  } finally {
-    state.busy = false;
-    $('#saveButton').textContent = 'Save to CRM';
-  }
-}
-
-async function advanceStage(id, nextStage) {
-  try {
-    const record = await request(`/api/intakes/${encodeURIComponent(id)}/stage`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ stage: nextStage }),
-    });
-    if (state.intake?.id === id) {
-      state.intake = record;
-      renderProcess(record);
-    }
-    await loadRecords();
-  } catch (error) {
-    setMessage(error.message, 'error');
-  }
-}
-
-function nextAction(record) {
-  const actions = {
-    mulkiya: ['Save to CRM', 'crm'],
-    crm: ['Send to driver', 'driver'],
-    driver: ['Create job', 'job'],
-    job: [null, null],
-  };
-  return actions[record.stage] || actions.mulkiya;
-}
-
 function renderQueue() {
   $('#queueCount').textContent = state.records.length;
   const open = state.records.filter((record) => record.stage !== 'job').length;
@@ -581,6 +530,13 @@ function renderQueue() {
 async function loadRecords() {
   try {
     state.records = await request('/api/intakes');
+    if (state.intake?.id) {
+      const refreshed = state.records.find((record) => record.id === state.intake.id);
+      if (refreshed) {
+        state.intake = refreshed;
+        renderProcess(refreshed);
+      }
+    }
     renderQueue();
   } catch (error) {
     $('#queueList').innerHTML = `<div class="queue-empty">${esc(error.message)}</div>`;
@@ -619,7 +575,6 @@ $('#manualButton').addEventListener('click', () => $('#manualInput').click());
 $('#startCamera').addEventListener('click', startCamera);
 $('#closeCamera').addEventListener('click', closeCamera);
 $('#captureSideButton').addEventListener('click', () => captureCurrentSide(true));
-if ($('#saveButton')) $('#saveButton').addEventListener('click', saveToCrm);
 $('#rescanButton').addEventListener('click', resetIntake);
 $('#newIntakeTop').addEventListener('click', resetIntake);
 $('#refreshButton').addEventListener('click', loadRecords);
