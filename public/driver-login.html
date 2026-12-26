@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101615">
+  <title>Driver sign in · Reception Intake</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="login-page">
+  <main class="login-shell">
+    <a class="login-brand" href="/driver/login">
+      <span class="brand-mark">RS</span>
+      <span><strong>Driver Inspection</strong><small>Royal Swiss Auto Service</small></span>
+    </a>
+    <section class="login-card">
+      <p class="eyebrow">DRIVER PORTAL</p>
+      <h1>Vehicle photos</h1>
+      <p class="login-intro">Sign in to photograph the assigned vehicle. The AI will match the plate and create the job automatically.</p>
+      <form id="driverLoginForm">
+        <label class="login-field">
+          <span>Username</span>
+          <input id="driverUsername" autocomplete="username" placeholder="driver" required>
+        </label>
+        <label class="login-field">
+          <span>Password</span>
+          <input id="driverPassword" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+        </label>
+        <button class="button button-dark login-button" type="submit">Open driver queue <span>→</span></button>
+        <p id="driverLoginMessage" class="login-message" role="alert"></p>
+      </form>
+    </section>
+    <p class="login-footer">Royal Swiss Auto Service <span></span> Driver portal</p>
+  </main>
+  <script src="/driver-login.js?v=workflow-v1"></script>
+</body>
+</html>

@@ -54,10 +54,11 @@
           <h1>Good morning, reception</h1>
           <p class="subhead">Scan the Mulkiya, confirm the details, and keep the customer updated.</p>
         </div>
-        <div class="topbar-actions">
-          <span class="live-pill"><span></span> Intake desk online</span>
-          <button id="newIntakeTop" class="button button-dark">New intake <span>＋</span></button>
-        </div>
+         <div class="topbar-actions">
+           <span class="live-pill"><span></span> Intake desk online</span>
+           <a href="/driver" class="button button-soft">Driver portal</a>
+           <button id="newIntakeTop" class="button button-dark">New intake <span>＋</span></button>
+         </div>
       </header>
 
       <section class="stats-grid" aria-label="Intake summary">
@@ -164,11 +165,18 @@
           <div id="emptyProcess" class="empty-state">
             <div class="empty-icon">✓</div>
             <strong>Waiting for an intake</strong>
-            <p>Once you save a Mulkiya, the live customer status screen will appear here.</p>
+            <p>Once both Mulkiya sides are read, the record is saved and assigned automatically.</p>
           </div>
-          <div id="processContent" class="hidden">
-            <div id="customerVehicle" class="customer-vehicle"></div>
-            <div id="timeline" class="timeline"></div>
+           <div id="processContent" class="hidden">
+             <div id="customerVehicle" class="customer-vehicle"></div>
+             <div class="workflow-progress-wrap">
+               <div class="workflow-progress-meta">
+                 <span>Automatic workflow</span>
+                 <strong id="workflowProgressLabel">Mulkiya scanned</strong>
+               </div>
+               <div class="workflow-progress-track"><span id="workflowProgressFill"></span></div>
+             </div>
+             <div id="timeline" class="timeline"></div>
             <div class="customer-actions">
               <button id="customerScreenButton" class="button button-outline" type="button">Open customer display ↗</button>
             </div>
@@ -181,17 +189,16 @@
           <div>
             <p class="eyebrow">RECEPTION ONLY</p>
             <h2>AI reading</h2>
-            <p>Review the private Mulkiya fields before saving the record.</p>
+            <p>Private fields are available for reception. This intake is already saved and assigned automatically.</p>
           </div>
           <div id="confidenceBadge" class="confidence-badge">Confidence pending</div>
         </div>
         <div id="detailsGrid" class="details-grid"></div>
         <div class="detail-footer">
           <span class="privacy-inline">Private details stay in the reception workspace.</span>
-          <div class="detail-actions">
-            <button id="rescanButton" class="button button-soft" type="button">Scan again</button>
-            <button id="saveButton" class="button button-dark" type="button">Save to CRM</button>
-          </div>
+            <div class="detail-actions">
+             <button id="rescanButton" class="button button-soft" type="button">Scan again</button>
+            </div>
         </div>
       </section>
 
@@ -209,6 +216,6 @@
       </section>
     </main>
   </div>
-  <script src="/app.js?v=camera-v3"></script>
+  <script src="/app.js?v=workflow-v1"></script>
 </body>
 </html>

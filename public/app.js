@@ -156,10 +156,11 @@ async function scanMulkia() {
     form.append('back', state.backFile, 'mulkia-back.jpg');
     const result = await request('/api/scan-mulkia', { method: 'POST', body: form });
     state.details = result.details;
-    state.intake = null;
+    state.intake = result.intake;
     renderDetails();
-    renderProcess(null);
-    setMessage('Both sides read. Review the reception-only fields before saving.', 'success');
+    renderProcess(state.intake);
+    setMessage('Mulkiya saved to CRM and assigned to the driver automatically. Driver photos will advance this intake to a job.', 'success');
+    await loadRecords();
   } catch (error) {
     setMessage(error.message, 'error');
   } finally {
@@ -460,7 +461,7 @@ function renderDetails() {
     badge.className = 'confidence-badge';
   }
   $('#detailsPanel').classList.remove('hidden');
-  $('#saveButton').disabled = false;
+  if ($('#saveButton')) $('#saveButton').disabled = false;
 }
 
 function renderProcess(record) {
@@ -485,6 +486,17 @@ function renderProcess(record) {
       <span class="timeline-state">${stage.state === 'complete' ? 'Done' : stage.state === 'current' ? 'Current' : 'Next'}</span>
     </div>
   `).join('');
+  const progress = Math.round((customer.stageIndex / Math.max(1, customer.stages.length - 1)) * 100);
+  const progressFill = $('#workflowProgressFill');
+  const progressLabel = $('#workflowProgressLabel');
+  if (progressFill) progressFill.style.width = `${progress}%`;
+  if (progressLabel) {
+    progressLabel.textContent = customer.stage === 'job'
+      ? 'Job created automatically'
+      : customer.stage === 'driver'
+        ? 'Assigned to driver · waiting for vehicle photos'
+        : customer.stages[customer.stageIndex].label;
+  }
   $('#customerScreenButton').onclick = () => {
     window.open(`/customer.html?id=${encodeURIComponent(record.id)}`, '_blank', 'noopener,noreferrer');
   };
@@ -554,7 +566,6 @@ function renderQueue() {
     return;
   }
   $('#queueList').innerHTML = state.records.map((record) => {
-    const [label, next] = nextAction(record);
     const customer = record.customer;
     const stageClass = record.stage === 'driver' ? 'driver' : record.stage === 'job' ? 'job' : '';
     return `<div class="queue-row">
@@ -562,12 +573,9 @@ function renderQueue() {
       <div class="queue-vehicle">${esc(customer.vehicle.label)}<small>${esc(customer.city)}</small></div>
       <div class="queue-plate">${esc(customer.plate.code)} · ${esc(customer.plate.number)}</div>
       <div><span class="queue-stage ${stageClass}">${esc(customer.stages[customer.stageIndex].shortLabel)}</span></div>
-      ${label ? `<button class="button button-soft queue-action" data-id="${esc(record.id)}" data-next="${esc(next)}">${esc(label)}</button>` : '<span></span>'}
+      <span class="queue-auto">${record.stage === 'driver' ? 'Driver assigned' : record.stage === 'job' ? 'Complete' : 'Processing'}</span>
     </div>`;
   }).join('');
-  document.querySelectorAll('.queue-action').forEach((button) => {
-    button.onclick = () => advanceStage(button.dataset.id, button.dataset.next);
-  });
 }
 
 async function loadRecords() {
@@ -611,7 +619,7 @@ $('#manualButton').addEventListener('click', () => $('#manualInput').click());
 $('#startCamera').addEventListener('click', startCamera);
 $('#closeCamera').addEventListener('click', closeCamera);
 $('#captureSideButton').addEventListener('click', () => captureCurrentSide(true));
-$('#saveButton').addEventListener('click', saveToCrm);
+if ($('#saveButton')) $('#saveButton').addEventListener('click', saveToCrm);
 $('#rescanButton').addEventListener('click', resetIntake);
 $('#newIntakeTop').addEventListener('click', resetIntake);
 $('#refreshButton').addEventListener('click', loadRecords);
@@ -621,5 +629,8 @@ $('#logoutButton').addEventListener('click', async () => {
 });
 
 (async () => {
-  if (await ensureSession()) await loadRecords();
+  if (await ensureSession()) {
+    await loadRecords();
+    setInterval(loadRecords, 5000);
+  }
 })();
