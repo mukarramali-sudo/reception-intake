@@ -36,7 +36,7 @@ The server supports Gemini directly (recommended for the free Gemini API) or an 
 
 ```text
 VISION_PROVIDER=gemini
-VISION_MODEL=gemini-3.5-flash
+VISION_MODEL=gemini-3.5-flash-lite
 GEMINI_API_KEY=your_gemini_key_here
 ```
 
