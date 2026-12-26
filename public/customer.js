@@ -22,6 +22,8 @@ function render(data) {
   $('#customerLoading').classList.add('hidden');
   $('#customerError').classList.add('hidden');
   $('#customerStatus').classList.remove('hidden');
+  const stageLabel = data.stages[data.stageIndex]?.label || 'Processing';
+  $('#customerStageLabel').textContent = stageLabel;
   $('#customerCard').innerHTML = `
     <div class="customer-card">
       <div class="customer-card-top">

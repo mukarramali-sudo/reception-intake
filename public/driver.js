@@ -30,6 +30,11 @@ function driverMessage(text, type = '') {
   node.className = `driver-message ${type}`.trim();
 }
 
+function setDriverStage(label) {
+  const node = driver$('#driverStageLabel');
+  if (node) node.textContent = `Current stage: ${label}`;
+}
+
 async function driverRequest(url, options) {
   const response = await fetch(url, options);
   const body = await response.json().catch(() => ({}));
@@ -49,6 +54,7 @@ async function loadDriverQueue() {
   try {
     const body = await driverRequest('/api/driver/intakes');
     driverState.records = body.intakes || [];
+    setDriverStage(driverState.records.length ? 'With driver for photos' : 'No vehicle assigned');
     const queue = driver$('#driverQueue');
     if (!driverState.records.length) {
       queue.innerHTML = '<div class="driver-empty">No vehicles are waiting for driver photos.</div>';
@@ -188,6 +194,7 @@ async function submitDriverInspection() {
       body: form,
     });
     closeDriverInspection();
+    setDriverStage('Job created');
     driverMessage(`Job ${body.jobNumber} created automatically. Plate matched and odometer recorded.`, 'success');
     await loadDriverQueue();
   } catch (error) {

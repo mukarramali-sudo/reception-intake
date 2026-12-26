@@ -70,6 +70,14 @@ function setBusy(busy, label = 'Read both sides with AI') {
   $('#previewMeta').textContent = busy ? 'AI is reading both sides…' : label;
 }
 
+function renderTopStage(record = state.intake || state.records[0]) {
+  const label = record?.customer?.stages?.[record.customer.stageIndex]?.label || 'Waiting for intake';
+  const badge = $('#topStageBadge');
+  const text = $('#topStageLabel');
+  if (text) text.textContent = label;
+  if (badge) badge.className = `top-stage ${record?.stage ? `stage-${record.stage}` : ''}`.trim();
+}
+
 function readAsDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -468,11 +476,13 @@ function renderProcess(record) {
   if (!record) {
     $('#emptyProcess').classList.remove('hidden');
     content.classList.add('hidden');
+    renderTopStage();
     return;
   }
 
   $('#emptyProcess').classList.add('hidden');
   content.classList.remove('hidden');
+  renderTopStage(record);
   const customer = record.customer;
   $('#customerVehicle').innerHTML = `
     ${plateLogo(customer.plate)}
@@ -502,6 +512,7 @@ function renderProcess(record) {
 }
 
 function renderQueue() {
+  renderTopStage();
   $('#queueCount').textContent = state.records.length;
   const open = state.records.filter((record) => record.stage !== 'job').length;
   const driver = state.records.filter((record) => record.stage === 'driver').length;

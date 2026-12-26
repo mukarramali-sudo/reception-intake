@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f7f5">
   <title>Vehicle status</title>
-  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/styles.css?v=workflow-v2">
 </head>
 <body class="customer-page">
   <main id="customerApp" class="customer-shell">
@@ -16,6 +16,10 @@
     <div id="customerLoading" class="customer-loading">Loading vehicle status…</div>
     <div id="customerError" class="customer-error hidden"></div>
     <section id="customerStatus" class="customer-status hidden">
+      <div id="customerStageBanner" class="customer-stage-banner">
+        <span>Current stage</span>
+        <strong id="customerStageLabel">Loading…</strong>
+      </div>
       <p class="eyebrow">YOUR VEHICLE</p>
       <h1>We have your car.</h1>
       <p class="customer-intro">Our team is moving your vehicle through the intake process.</p>
@@ -31,6 +35,6 @@
       <p class="customer-footnote">Please keep this screen open. Reception will let you know when your vehicle is ready.</p>
     </section>
   </main>
-  <script src="/customer.js?v=workflow-v1"></script>
+  <script src="/customer.js?v=workflow-v2"></script>
 </body>
 </html>

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f7f5">
   <title>Reception Intake</title>
-  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/styles.css?v=workflow-v2">
 </head>
 <body>
   <div class="app-shell">
@@ -54,9 +54,13 @@
           <h1>Good morning, reception</h1>
           <p class="subhead">Scan the Mulkiya, confirm the details, and keep the customer updated.</p>
         </div>
-         <div class="topbar-actions">
-           <span class="live-pill"><span></span> Intake desk online</span>
-           <a href="/driver" class="button button-soft">Driver portal</a>
+          <div class="topbar-actions">
+            <span class="live-pill"><span></span> Intake desk online</span>
+            <span id="topStageBadge" class="top-stage">
+              <small>Current stage</small>
+              <strong id="topStageLabel">Waiting for intake</strong>
+            </span>
+            <a href="/driver" class="button button-soft">Driver portal</a>
            <button id="newIntakeTop" class="button button-dark">New intake <span>＋</span></button>
          </div>
       </header>
@@ -216,6 +220,6 @@
       </section>
     </main>
   </div>
-  <script src="/app.js?v=workflow-v1"></script>
+  <script src="/app.js?v=workflow-v2"></script>
 </body>
 </html>
