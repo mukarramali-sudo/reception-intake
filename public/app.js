@@ -184,9 +184,11 @@ function updateCameraSteps() {
   $('#cameraTitle').textContent = state.cameraSide === 'front' ? 'Front of Mulkiya' : 'Back of Mulkiya';
   $('#cameraSubtitle').textContent = state.cameraSide === 'front'
     ? 'Show the owner and plate side'
-    : 'Flip the card to show vehicle and chassis details';
+    : frontDone
+      ? 'Front captured ✓ — flip the card over now'
+      : 'Flip the card to show vehicle and chassis details';
   $('#cameraGuideLabel').textContent = `MULKIYA ${state.cameraSide.toUpperCase()}`;
-  $('#captureSideButton').textContent = `Capture ${state.cameraSide} now`;
+  $('#captureSideButton').textContent = `Check & capture ${state.cameraSide}`;
 }
 
 function captureVideoFrame() {
@@ -233,19 +235,32 @@ async function captureCurrentSide(force = false) {
     if (!result.verification?.isMulkia) {
       state.cameraRejectUntil = performance.now() + 900;
       const detectedSide = result.verification?.side;
-      $('#cameraHint').textContent = detectedSide && detectedSide !== 'other'
-        ? `That is the Mulkiya ${detectedSide}. Show the ${side} side now.`
-        : `Not a Mulkiya. Show the UAE vehicle registration ${side}.`;
-      setMessage(`Please show the Mulkiya ${side}, not another card or photo.`, 'error');
+      if (side === 'back' && detectedSide === 'front') {
+        $('#cameraHint').textContent = 'Front side is still showing. Flip the card over to show the BACK.';
+        $('#cameraHint').classList.add('flip-required');
+        setMessage('Front was already captured. Flip the Mulkiya to its back side.', 'error');
+      } else {
+        $('#cameraHint').textContent = detectedSide && detectedSide !== 'other'
+          ? `That is the Mulkiya ${detectedSide}. Show the ${side} side now.`
+          : `Not a Mulkiya. Show the UAE vehicle registration ${side}.`;
+        $('#cameraHint').classList.remove('flip-required');
+        setMessage(`Please show the Mulkiya ${side}, not another card or photo.`, 'error');
+      }
       return;
     }
 
     setSideImage(side, imageDataUrl, `mulkia-${side}.jpg`);
     if (side === 'front') {
       state.cameraSide = 'back';
+      // Give the receptionist time to turn the card before the first back-side
+      // check. The next request is still automatic, but never another instant
+      // read of the front image.
+      state.cameraLastAttemptAt = performance.now();
+      state.cameraRejectUntil = performance.now() + 2200;
       updateCameraSteps();
-      $('#cameraHint').textContent = 'Mulkiya front captured. Flip the card to its back side.';
-      setMessage('Mulkiya front captured. Turn the card over for the back.', 'success');
+      $('#cameraHint').textContent = '✓ FRONT CAPTURED — flip the card over and show the BACK side now.';
+      $('#cameraHint').classList.add('flip-required');
+      setMessage('Front side captured. Flip the Mulkiya to its back side. The reading will start only after the back is captured.', 'success');
       renderSidePreview();
       return;
     }
@@ -279,11 +294,13 @@ function watchCamera() {
     $('#captureSideButton').classList.toggle('hidden', state.cameraVerificationInFlight);
     if (state.cameraVerificationInFlight) {
       $('#cameraHint').textContent = `Checking whether this is the Mulkiya ${state.cameraSide}…`;
+      $('#cameraHint').classList.remove('flip-required');
     } else if (now < state.cameraRejectUntil) {
       // Keep the rejection visible briefly instead of immediately replacing it
       // with a generic camera hint.
     } else {
       $('#cameraHint').textContent = `Show the Mulkiya ${state.cameraSide} inside the guide. No need to hold perfectly still.`;
+      $('#cameraHint').classList.toggle('flip-required', state.cameraSide === 'back' && Boolean(state.frontDataUrl));
     }
     if (!state.cameraVerificationInFlight) captureCurrentSide();
   }
