@@ -748,6 +748,36 @@ app.get('/api/intakes', requireReception, (_request, response) => {
   response.json(records.map(receptionProjection));
 });
 
+app.delete('/api/intakes/:id', requireReception, async (request, response) => {
+  const index = records.findIndex((item) => item.id === request.params.id);
+  if (index < 0) return response.status(404).json({ error: 'Intake not found.' });
+
+  try {
+    if (SUPABASE_URL && SUPABASE_SECRET_KEY) {
+      const deleteResponse = await fetch(
+        `${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?id=eq.${encodeURIComponent(request.params.id)}`,
+        {
+          method: 'DELETE',
+          headers: {
+            apikey: SUPABASE_SECRET_KEY,
+            Authorization: `Bearer ${SUPABASE_SECRET_KEY}`,
+          },
+        },
+      );
+      if (!deleteResponse.ok) {
+        throw new Error(`Supabase delete failed (${deleteResponse.status}).`);
+      }
+    }
+
+    records.splice(index, 1);
+    if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) await persistRecords();
+    response.json({ ok: true, id: request.params.id });
+  } catch (error) {
+    console.error('[intake-delete]', error);
+    response.status(500).json({ error: error.message || 'Unable to delete the intake.' });
+  }
+});
+
 app.get('/api/intakes/:id', requireReception, (request, response) => {
   const record = records.find((item) => item.id === request.params.id);
   if (!record) return response.status(404).json({ error: 'Intake not found.' });
