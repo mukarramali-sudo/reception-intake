@@ -14,6 +14,8 @@ const state = {
   cameraLastAttemptAt: 0,
   cameraRejectUntil: 0,
   cameraVerificationInFlight: false,
+  cameraProbe: null,
+  cameraLastSteadyAt: 0,
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -212,6 +214,28 @@ function captureVideoFrame() {
   return canvas.toDataURL('image/jpeg', .94);
 }
 
+function cameraFrameProbe(video) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 48;
+  canvas.height = 27;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  context.drawImage(video, 0, 0, canvas.width, canvas.height);
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+  return Uint8Array.from({ length: canvas.width * canvas.height }, (_, index) => {
+    const offset = index * 4;
+    return Math.round((pixels[offset] + pixels[offset + 1] * 2 + pixels[offset + 2]) / 4);
+  });
+}
+
+function cameraFrameMotion(current, previous) {
+  if (!previous) return 0;
+  let total = 0;
+  for (let index = 0; index < current.length; index += 1) {
+    total += Math.abs(current[index] - previous[index]);
+  }
+  return total / current.length;
+}
+
 async function captureCurrentSide(force = false) {
   if (state.cameraVerificationInFlight) return;
   const video = $('#cameraVideo');
@@ -219,6 +243,7 @@ async function captureCurrentSide(force = false) {
   const now = performance.now();
   if (!force && now < state.cameraRejectUntil) return;
   if (!force && now - state.cameraLastAttemptAt < 1800) return;
+  if (!force && (!state.cameraLastSteadyAt || now - state.cameraLastSteadyAt < 650)) return;
 
   const side = state.cameraSide;
   state.cameraLastAttemptAt = now;
@@ -232,9 +257,10 @@ async function captureCurrentSide(force = false) {
     form.append('side', side);
     const result = await request('/api/verify-mulkia', { method: 'POST', body: form });
     if (!state.cameraStream) return;
-    if (!result.verification?.isMulkia) {
+    const verification = result.verification || {};
+    if (!verification.isMulkia) {
       state.cameraRejectUntil = performance.now() + 900;
-      const detectedSide = result.verification?.side;
+      const detectedSide = verification.side;
       if (side === 'back' && detectedSide === 'front') {
         $('#cameraHint').textContent = 'Front side is still showing. Flip the card over to show the BACK.';
         $('#cameraHint').classList.add('flip-required');
@@ -248,8 +274,30 @@ async function captureCurrentSide(force = false) {
       }
       return;
     }
+    if (!verification.allCornersVisible) {
+      state.cameraRejectUntil = performance.now() + 900;
+      $('#cameraHint').textContent = 'Mulkiya found, but a corner is cut off. Fit all 4 corners inside the guide.';
+      $('#cameraHint').classList.remove('flip-required');
+      setMessage('Move the card slightly back until all four corners are visible.', 'error');
+      return;
+    }
+    if (verification.side !== side) {
+      state.cameraRejectUntil = performance.now() + 900;
+      if (side === 'back' && verification.side === 'front') {
+        $('#cameraHint').textContent = 'Front side is still showing. Flip the card over to show the BACK.';
+        $('#cameraHint').classList.add('flip-required');
+        setMessage('Front was already captured. Flip the Mulkiya to its back side.', 'error');
+      } else {
+        $('#cameraHint').textContent = `Show the Mulkiya ${side} side inside the guide.`;
+        $('#cameraHint').classList.remove('flip-required');
+        setMessage(`Please show the Mulkiya ${side} side.`, 'error');
+      }
+      return;
+    }
 
     setSideImage(side, imageDataUrl, `mulkia-${side}.jpg`);
+    state.cameraProbe = null;
+    state.cameraLastSteadyAt = 0;
     if (side === 'front') {
       state.cameraSide = 'back';
       // Give the receptionist time to turn the card before the first back-side
@@ -290,6 +338,14 @@ function watchCamera() {
     $('#cameraQuality').style.width = '0%';
     $('#cameraHint').textContent = 'Opening camera…';
   } else {
+    const probe = cameraFrameProbe(video);
+    const motion = cameraFrameMotion(probe, state.cameraProbe);
+    state.cameraProbe = probe;
+    if (motion <= 8) {
+      if (!state.cameraLastSteadyAt) state.cameraLastSteadyAt = now;
+    } else {
+      state.cameraLastSteadyAt = 0;
+    }
     $('#cameraQuality').style.width = state.cameraVerificationInFlight ? '75%' : '100%';
     $('#captureSideButton').classList.toggle('hidden', state.cameraVerificationInFlight);
     if (state.cameraVerificationInFlight) {
@@ -298,8 +354,11 @@ function watchCamera() {
     } else if (now < state.cameraRejectUntil) {
       // Keep the rejection visible briefly instead of immediately replacing it
       // with a generic camera hint.
+    } else if (!state.cameraLastSteadyAt || now - state.cameraLastSteadyAt < 650) {
+      $('#cameraHint').textContent = `Keep the Mulkiya ${state.cameraSide} still with all 4 corners inside the guide.`;
+      $('#cameraHint').classList.toggle('flip-required', state.cameraSide === 'back' && Boolean(state.frontDataUrl));
     } else {
-      $('#cameraHint').textContent = `Show the Mulkiya ${state.cameraSide} inside the guide. No need to hold perfectly still.`;
+      $('#cameraHint').textContent = `Mulkiya is steady. Checking the ${state.cameraSide} side and all 4 corners…`;
       $('#cameraHint').classList.toggle('flip-required', state.cameraSide === 'back' && Boolean(state.frontDataUrl));
     }
     if (!state.cameraVerificationInFlight) captureCurrentSide();
@@ -334,8 +393,10 @@ async function startCamera() {
     state.cameraLastAttemptAt = 0;
     state.cameraRejectUntil = 0;
     state.cameraVerificationInFlight = false;
+    state.cameraProbe = null;
+    state.cameraLastSteadyAt = 0;
     $('#captureSideButton').classList.remove('hidden');
-    $('#cameraHint').textContent = 'Show the UAE Mulkiya front inside the guide. No need to hold perfectly still.';
+    $('#cameraHint').textContent = 'Show the Mulkiya front with all 4 corners inside the guide.';
     watchCamera();
   } catch {
     stopCamera();
@@ -531,6 +592,8 @@ function resetIntake() {
   state.cameraLastAttemptAt = 0;
   state.cameraRejectUntil = 0;
   state.cameraVerificationInFlight = false;
+  state.cameraProbe = null;
+  state.cameraLastSteadyAt = 0;
   $('#manualInput').value = '';
   $('#manualButton').classList.remove('hidden');
   $('#sidePreview').innerHTML = '';

@@ -104,12 +104,12 @@
               <span class="scan-corner corner-br"></span>
             </div>
             <strong>Scan the front and back automatically</strong>
-            <p>Allow camera access and show the Mulkiya inside the guide. Small movements are okay.</p>
+            <p>Allow camera access, keep it briefly still, and show all 4 corners inside the guide.</p>
             <div class="scan-start-actions">
               <button id="startCamera" class="button button-dark" type="button">Open camera</button>
               <button id="manualButton" class="button button-soft" type="button">Upload front + back</button>
             </div>
-            <small class="dropzone-hint">Camera checks the document automatically · upload is the fallback</small>
+            <small class="dropzone-hint">Camera checks the card, side, and 4 corners automatically · upload is the fallback</small>
           </div>
 
           <div id="cameraPanel" class="camera-panel hidden">
@@ -136,7 +136,7 @@
               <span class="camera-step-line"></span>
               <span id="backStep" class="camera-step"><b>2</b> Back</span>
             </div>
-            <p id="cameraHint" class="camera-hint">Show the UAE Mulkiya front inside the guide. No need to hold perfectly still.</p>
+            <p id="cameraHint" class="camera-hint">Show the Mulkiya front with all 4 corners inside the guide.</p>
             <button id="captureSideButton" class="button camera-capture" type="button">Check &amp; capture front</button>
           </div>
 
@@ -209,6 +209,6 @@
       </section>
     </main>
   </div>
-  <script src="/app.js?v=camera-v2"></script>
+  <script src="/app.js?v=camera-v3"></script>
 </body>
 </html>
