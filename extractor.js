@@ -282,10 +282,9 @@ async function verifyMulkia(dataUrl, expectedSide = 'front') {
     ? Math.max(0, Math.min(1, raw.confidence))
     : null;
   return {
-    // Do not reject a genuine card merely because Gemini cannot confidently
-    // tell which side it is. Reject an explicitly identified opposite side,
-    // while allowing "other"/unknown for real-world glare and camera angles.
-    isMulkia: raw.isMulkia === true && detectedSide !== (side === 'front' ? 'back' : 'front'),
+    // A front image must never be accepted as the back (or vice versa).
+    // Unknown-side images are rejected so the same side cannot be saved twice.
+    isMulkia: raw.isMulkia === true && detectedSide === side,
     side: detectedSide,
     confidence,
     reason: typeof raw.reason === 'string' ? raw.reason.slice(0, 160) : '',
