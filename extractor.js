@@ -57,6 +57,8 @@ Rules:
   Fujairah, and Ras Al Khaimah.
 - A VIN/chassis number should only be returned when it is legible.
 - Dates should use YYYY-MM-DD when unambiguous.
+- The entire response must begin with { and end with }. Do not use markdown fences,
+  headings, explanations, or text outside the JSON object.
 `;
 
 function objectOrEmpty(value) {
@@ -64,13 +66,23 @@ function objectOrEmpty(value) {
 }
 
 function parseJsonContent(content) {
-  const text = typeof content === 'string' ? content.trim() : JSON.stringify(content || {});
+  if (content && typeof content === 'object' && !Array.isArray(content)) return content;
+  const text = Array.isArray(content)
+    ? content.map((part) => {
+      if (typeof part === 'string') return part;
+      return part?.text || part?.content || '';
+    }).join('').trim()
+    : String(content || '').trim();
+  const cleaned = text
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
   try {
-    return JSON.parse(text);
+    return JSON.parse(cleaned);
   } catch {
-    const start = text.indexOf('{');
-    const end = text.lastIndexOf('}');
-    if (start >= 0 && end > start) return JSON.parse(text.slice(start, end + 1));
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start >= 0 && end > start) return JSON.parse(cleaned.slice(start, end + 1));
     throw new Error('The vision model did not return valid JSON.');
   }
 }
@@ -87,7 +99,7 @@ async function callGemini(dataUrls) {
       body: JSON.stringify({
         model: VISION_MODEL,
         temperature: 0,
-        max_tokens: 1400,
+        max_tokens: 3000,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
@@ -115,7 +127,8 @@ async function callGemini(dataUrls) {
   let parsed;
   try {
     const payload = JSON.parse(body);
-    const content = payload.choices?.[0]?.message?.content;
+    const message = payload.choices?.[0]?.message || {};
+    const content = message.content || message.reasoning_content;
     parsed = parseJsonContent(content);
   } catch (error) {
     if (error.message === 'The vision model did not return valid JSON.') throw error;
