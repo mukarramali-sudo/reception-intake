@@ -33,8 +33,9 @@
     .guide-mode { position:absolute; z-index:2; inset:15% 8% 17%; display:none; align-items:center; justify-content:center; }
     .guide-front .guide-mode-front, .guide-back .guide-mode-front, .guide-left .guide-mode-side, .guide-right .guide-mode-side, .guide-odometer .guide-mode-odometer { display:flex; }
     .guide-front .guide-axis, .guide-front .guide-horizon, .guide-front .guide-plate-target, .guide-back .guide-axis, .guide-back .guide-horizon, .guide-back .guide-plate-target { display:none; }
-    .guide-reference-art { position:absolute; z-index:1; width:88%; height:88%; overflow:visible; filter:drop-shadow(0 5px 9px #000b); }
+    .guide-reference-art, .guide-side-reference-art, .guide-odometer-reference-art { position:absolute; z-index:1; width:112%; height:108%; overflow:visible; filter:drop-shadow(0 5px 9px #000b); }
     .guide-reference-art path, .guide-reference-art rect, .guide-reference-art circle, .guide-reference-art line { vector-effect:non-scaling-stroke; }
+    .guide-side-reference-art path, .guide-side-reference-art rect, .guide-side-reference-art circle, .guide-side-reference-art line, .guide-odometer-reference-art path, .guide-odometer-reference-art rect, .guide-odometer-reference-art circle, .guide-odometer-reference-art line { vector-effect:non-scaling-stroke; }
     .reference-body { fill:#050607; stroke:#f8fafc; stroke-width:3; }
     .reference-glass { fill:#111827; stroke:#f8fafc; stroke-width:2.5; }
     .reference-line { fill:none; stroke:#f8fafc; stroke-width:2.5; }
@@ -45,6 +46,9 @@
     .reference-tire { fill:#050607; stroke:#f8fafc; stroke-width:2.5; }
     .reference-front-detail, .reference-back-detail { display:none; }
     .guide-front .reference-front-detail, .guide-back .reference-back-detail { display:block; }
+    .guide-reference-art, .guide-side-reference-art, .guide-odometer-reference-art { display:none; }
+    .guide-front .guide-reference-art, .guide-back .guide-reference-art, .guide-left .guide-side-reference-art, .guide-right .guide-side-reference-art, .guide-odometer .guide-odometer-reference-art { display:block; }
+    .guide-left .guide-side-line, .guide-left .guide-side-marker, .guide-right .guide-side-line, .guide-right .guide-side-marker, .guide-odometer .guide-dashboard-target { display:none; }
     .guide-axis { position:absolute; top:8%; bottom:8%; left:50%; border-left:1px dashed #86efac55; }
     .guide-horizon { position:absolute; left:7%; right:7%; top:51%; border-top:1px solid #86efac66; }
     .guide-plate-target { position:absolute; left:33%; right:33%; bottom:22%; height:28px; border:1px solid #fef08a; border-radius:4px; box-shadow:0 0 18px #fef08a22; }
@@ -130,12 +134,32 @@
            <span id="driverGuideCaption" class="guide-mode-caption">FIT FULL FRONT</span>
          </div>
          <div class="guide-mode guide-mode-side">
+           <svg class="guide-side-reference-art" viewBox="0 0 600 330" aria-hidden="true">
+             <path class="reference-body" d="M67 247l18-39c8-16 23-25 48-31l45-61c16-22 38-33 69-36l93-2c31 2 52 14 69 37l44 61c25 6 40 15 48 31l18 39-15 18H82Z"/>
+             <path class="reference-glass" d="M187 147l26-37c10-13 24-20 43-22l34-2v73H159Z"/>
+             <path class="reference-glass" d="M302 86l37 2c19 2 33 10 44 23l30 48H302Z"/>
+             <path class="reference-line" d="M299 87v94M158 181h288M208 112l-9 69M391 112l9 69M260 182v56M356 182v56"/>
+             <path class="reference-light" d="M84 201h46l-7 25H77Z"/>
+             <path class="reference-red" d="M485 200h31l18 26h-42Z"/>
+             <circle class="reference-tire" cx="162" cy="263" r="30"/>
+             <circle class="reference-tire" cx="438" cy="263" r="30"/>
+             <path class="reference-line" d="M112 247h82M406 247h82"/>
+           </svg>
            <span class="guide-side-line"></span>
            <span class="guide-side-marker left"></span>
            <span class="guide-side-marker right"></span>
            <span class="guide-mode-caption">FIT FULL SIDE</span>
          </div>
          <div class="guide-mode guide-mode-odometer">
+           <svg class="guide-odometer-reference-art" viewBox="0 0 600 330" aria-hidden="true">
+             <path class="reference-body" d="M58 248c8-63 28-99 63-117 43-22 103-34 179-34s136 12 179 34c35 18 55 54 63 117l-23 23H81Z"/>
+             <circle class="reference-glass" cx="188" cy="191" r="59"/>
+             <circle class="reference-glass" cx="412" cy="191" r="59"/>
+             <path class="reference-line" d="M188 191l-28-24M412 191l28-24M113 253h374"/>
+             <path class="reference-light" d="M155 152l-8-12M176 137l-2-15M201 137l5-15M445 152l8-12M424 137l2-15M399 137l-5-15"/>
+             <rect class="reference-grille" x="251" y="165" width="98" height="51" rx="7"/>
+             <path class="reference-grille-line" d="M270 183h60M270 197h44"/>
+           </svg>
            <span class="guide-dashboard-target">
              <span class="guide-dial left"></span>
              <span class="guide-dial right"></span>
