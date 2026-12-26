@@ -74,10 +74,17 @@ Return exactly this JSON object:
 This is a UAE vehicle registration card (Mulkiya) checker. Set isMulkia to true
 when the visible document is clearly a UAE vehicle registration card, not an
 Emirates ID, driving licence, bank card, passport, phone screen, paper, or random
-object. The expected side is ${expectedSide}. Set side to front or back only when
-that side is clear; use other when glare or angle makes the side uncertain. A
-clearly visible Mulkiya can still have side "other". Do not guess that another
-card is a Mulkiya. Return only JSON, without markdown or explanation outside it.
+object. The expected side is ${expectedSide}.
+
+Classify the side by the fields that are visible, not by the card title or color:
+- FRONT: owner name, traffic/plate number, plate code, or owner information.
+- BACK: vehicle make/model/year, chassis or VIN, engine number, registration
+  dates, or other vehicle-detail fields.
+If vehicle-detail fields are visible, call it BACK even if the header says
+"vehicle registration". If owner/plate fields are visible, call it FRONT.
+Set side to other only when those fields cannot be read because of glare, blur,
+or angle. Do not guess that another card is a Mulkiya. Return only JSON, without
+markdown or explanation outside it.
 `;
 
 function objectOrEmpty(value) {
