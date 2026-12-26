@@ -361,6 +361,25 @@ h2 { margin-bottom: 7px; font-size: 19px; letter-spacing: -.035em; }
 .selected-intake-heading h2 {
   margin-bottom: 0;
 }
+.selected-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.button-danger {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid #f0c8c3;
+  border-radius: 8px;
+  color: #a74439;
+  background: #fff7f6;
+  font-size: 10px;
+}
+.button-danger:hover {
+  color: #8f3027;
+  background: #ffebe8;
+}
 .selected-stage-badge {
   flex: 0 0 auto;
   padding: 8px 11px;
@@ -846,8 +865,15 @@ h2 { margin-bottom: 7px; font-size: 19px; letter-spacing: -.035em; }
 }
 
 @media (max-width: 970px) {
+  .sidebar {
+    display: none;
+  }
+  .main-content {
+    width: 100%;
+    padding: 35px 26px 60px;
+  }
   .live-intake-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(230px, .8fr) minmax(0, 1.2fr);
   }
   .live-intake-layout .queue-list {
     max-height: 250px;
@@ -857,6 +883,9 @@ h2 { margin-bottom: 7px; font-size: 19px; letter-spacing: -.035em; }
   }
 }
 @media (max-width: 700px) {
+  .live-intake-layout {
+    grid-template-columns: 1fr;
+  }
   .selected-intake-panel {
     padding: 17px;
   }

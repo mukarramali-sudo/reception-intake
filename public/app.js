@@ -625,6 +625,7 @@ function renderSelectedIntake(record = selectedRecord()) {
   $('#selectedIntakeSubtitle').textContent = `${plateText} · ${customer.vehicle?.label || vehicle.label || 'Vehicle details'} · ${record.id}`;
   $('#selectedStageBadge').textContent = stageLabel;
   $('#selectedStageBadge').className = `selected-stage-badge ${record.stage || ''}`;
+  $('#deleteIntakeButton').onclick = () => deleteSelectedRecord(record.id);
   renderTopStage(record);
 
   $('#selectedIdentity').innerHTML = `
@@ -793,6 +794,24 @@ function selectRecord(id) {
   renderQueue();
   if (window.innerWidth < 850) {
     $('#selectedIntake')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+async function deleteSelectedRecord(id) {
+  const record = state.records.find((item) => item.id === id);
+  if (!record) return;
+  const label = record.customer?.vehicle?.label || record.vehicle?.label || record.id;
+  if (!window.confirm(`Delete ${label} (${id}) permanently?`)) return;
+  try {
+    await request(`/api/intakes/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    state.records = state.records.filter((item) => item.id !== id);
+    state.intake = null;
+    state.selectedRecordId = '';
+    renderQueue();
+    openNewIntake();
+    setMessage('Intake deleted. Add the card and vehicle again.', 'success');
+  } catch (error) {
+    setMessage(error.message, 'error');
   }
 }
 
