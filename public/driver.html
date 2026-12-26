@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -24,16 +24,10 @@
     .driver-camera-header strong { display:block; font-size:14px; }.driver-camera-header small { display:block; margin-top:4px; color:#cbd5e1; font-size:11px; }
     .driver-close { border:0; border-radius:8px; padding:7px 10px; color:#fff; background:#ffffff24; font-weight:700; }
     .driver-video-wrap { position:relative; flex:1; display:flex; align-items:center; justify-content:center; overflow:hidden; }.driver-video { width:100%; height:100%; object-fit:cover; }
-    .driver-guide { position:absolute; width:min(92vw,620px); aspect-ratio:400/312; pointer-events:none; filter:drop-shadow(0 6px 14px rgb(0 0 0 / .45)) drop-shadow(0 0 3px rgb(255 255 255 / .35)); }
-    .guide-art { display:none !important; }
+    .driver-guide { position:absolute; width:min(92vw,620px); max-width:100%; max-height:100%; aspect-ratio:460/352; pointer-events:none; }
     .guide-mode { position:absolute; inset:0; display:none; }
-    .guide-front .guide-mode-front, .guide-back .guide-mode-back, .guide-left .guide-mode-side, .guide-right .guide-mode-side, .guide-odometer .guide-mode-odometer { display:block; }
-    .guide-right .guide-view-side { transform:scaleX(-1); }
-    .guide-view { width:100%; height:100%; overflow:visible; }
-    .guide-view .ink { fill:#050505; }
-    .guide-view .white { fill:#fff; }
-    .guide-view path, .guide-view circle, .guide-view rect { stroke-linejoin:round; stroke-linecap:round; }
-    .guide-caption { position:absolute; left:50%; bottom:-4px; transform:translateX(-50%); color:#fff; font-size:10px; font-weight:700; letter-spacing:.04em; text-shadow:0 1px 4px #000; white-space:nowrap; }
+    .guide-front .guide-mode-front, .guide-back .guide-mode-back, .guide-left .guide-mode-left, .guide-right .guide-mode-right, .guide-odometer .guide-mode-odometer { display:block; }
+    .guide-img { display:block; width:100%; height:100%; object-fit:contain; filter:drop-shadow(0 0 1px rgb(255 255 255 / .95)) drop-shadow(0 0 2.5px rgb(255 255 255 / .7)) drop-shadow(0 4px 10px rgb(0 0 0 / .5)); }
     .driver-guide-label { position:absolute; z-index:4; left:50%; bottom:8px; transform:translateX(-50%); padding:6px 11px; border:1px solid #bbf7d088; border-radius:999px; color:#ecfdf5; background:#15803dcc; box-shadow:0 3px 12px #0006; font-size:10px; font-weight:800; letter-spacing:.08em; white-space:nowrap; }
     .driver-controls { padding:14px 16px 24px; border-top:1px solid #1f2937; background:#0b1016; }.driver-steps { display:grid; grid-template-columns:repeat(5,1fr); gap:5px; margin-bottom:13px; }
     .driver-step { min-width:0; padding:8px 3px; border:1px solid #374151; border-radius:7px; color:#94a3b8; text-align:center; font-size:9px; }.driver-step.current { border-color:#22c55e; color:#fff; }.driver-step.done { border-color:#16a34a; color:#86efac; background:#052e1a; }
@@ -66,95 +60,11 @@
       <div class="driver-video-wrap">
        <video id="driverVideo" class="driver-video" autoplay muted playsinline></video>
          <div id="driverGuide" class="driver-guide guide-front">
-          <div class="guide-mode guide-mode-front">
-            <svg class="guide-view guide-view-front" viewBox="0 0 400 270" aria-hidden="true">
-              <!-- main front silhouette -->
-              <path class="ink" d="M200 16C228 16 251 18 270 25 287 34 302 64 314 100 335 108 351 121 358 143 365 162 367 185 364 205 361 220 353 230 340 235 319 242 278 244 200 244 122 244 81 242 60 235 47 230 39 220 36 205 33 185 35 162 42 143 49 121 65 108 86 100 98 64 113 34 130 25 149 18 172 16 200 16Z"/>
-              <!-- windshield opening -->
-              <path class="white" d="M97 104C104 81 119 56 139 41 154 31 175 27 200 27 225 27 246 31 261 41 281 56 296 81 303 104Z"/>
-              <!-- rear-view mirror -->
-              <rect class="ink" x="197" y="19" width="6" height="12" rx="2"/>
-              <rect class="ink" x="180" y="29" width="40" height="15" rx="5.5"/>
-              <!-- side mirrors -->
-              <path class="ink" d="M91 87H58C46 87 36 82 36 75C36 68 46 64 58 64H82C88 64 94 68 96 74L98 81C98 84 95 87 91 87Z"/>
-              <path class="ink" d="M309 87H342C354 87 364 82 364 75C364 68 354 64 342 64H318C312 64 306 68 304 74L302 81C302 84 305 87 309 87Z"/>
-              <!-- headlights -->
-              <path class="white" d="M53 134C66 127 88 128 109 134L122 141C126 143 126 148 123 152L117 160C113 164 105 165 97 163L62 154C54 152 50 144 53 134Z"/>
-              <path class="white" d="M347 134C334 127 312 128 291 134L278 141C274 143 274 148 277 152L283 160C287 164 295 165 303 163L338 154C346 152 350 144 347 134Z"/>
-              <!-- grille -->
-              <path class="ink" stroke="#fff" stroke-width="5" stroke-linejoin="round" d="M145 141H255C263 141 268 145 267 151L263 163C262 168 258 171 252 171H148C142 171 138 168 137 163L133 151C132 145 137 141 145 141Z"/>
-              <!-- lower intake -->
-              <path class="white" d="M123 184C151 182 249 182 277 184 284 185 287 189 286 194 285 199 282 202 276 202H124C118 202 115 199 114 194 113 189 116 185 123 184Z"/>
-              <!-- fog lights -->
-              <path class="white" d="M53 179C62 175 78 175 88 178 94 180 96 185 94 190 92 196 86 199 77 199L59 196C50 194 47 187 53 179Z"/>
-              <path class="white" d="M347 179C338 175 322 175 312 178 306 180 304 185 306 190 308 196 314 199 323 199L341 196C350 194 353 187 347 179Z"/>
-              <!-- front tyres -->
-              <rect class="ink" x="44" y="224" width="45" height="44" rx="7"/>
-              <rect class="ink" x="311" y="224" width="45" height="44" rx="7"/>
-              <!-- lower bumper contour -->
-              <path fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" d="M36 205C39 220 47 230 60 235 81 242 122 244 200 244 278 244 319 242 340 235 353 230 361 220 364 205"/>
-            </svg>
-          </div>
-          <div class="guide-mode guide-mode-back">
-            <svg class="guide-view guide-view-back" viewBox="0 0 400 270" aria-hidden="true">
-              <path class="ink" d="M200 16C229 16 253 19 271 26 288 36 303 66 314 101 335 109 351 122 358 144 365 163 367 186 364 206 361 221 353 231 340 236 319 243 278 245 200 245 122 245 81 243 60 236 47 231 39 221 36 206 33 186 35 163 42 144 49 122 65 109 86 101 97 66 112 36 129 26 147 19 171 16 200 16Z"/>
-              <path class="white" d="M103 104C110 82 125 58 145 43 159 33 178 29 200 29 222 29 241 33 255 43 275 58 290 82 297 104Z"/>
-              <path class="ink" d="M91 87H58C46 87 36 82 36 75C36 68 46 64 58 64H82C88 64 94 68 96 74L98 81C98 84 95 87 91 87Z"/>
-              <path class="ink" d="M309 87H342C354 87 364 82 364 75C364 68 354 64 342 64H318C312 64 306 68 304 74L302 81C302 84 305 87 309 87Z"/>
-              <path class="white" d="M55 137C71 131 94 132 114 139L130 146C134 148 134 153 131 157L122 168C117 173 109 174 99 172L61 161C54 159 51 151 55 137Z"/>
-              <path class="white" d="M345 137C329 131 306 132 286 139L270 146C266 148 266 153 269 157L278 168C283 173 291 174 301 172L339 161C346 159 349 151 345 137Z"/>
-              <circle class="white" cx="200" cy="129" r="4.5"/>
-              <rect x="160" y="155" width="80" height="32" rx="6" fill="#060606" stroke="#fff" stroke-width="5"/>
-              <rect class="ink" x="44" y="224" width="45" height="44" rx="7"/>
-              <rect class="ink" x="311" y="224" width="45" height="44" rx="7"/>
-              <path fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" d="M36 205C39 220 47 230 60 235 81 242 122 244 200 244 278 244 319 242 340 235 353 230 361 220 364 205"/>
-            </svg>
-          </div>
-          <div class="guide-mode guide-mode-side">
-            <svg class="guide-view guide-view-side" viewBox="0 0 400 270" aria-hidden="true">
-              <path class="ink" d="M29 202C23 191 22 175 29 159 34 148 45 141 63 136L125 123C140 97 153 74 172 62 185 54 202 51 223 51H257C279 52 297 61 310 77L328 109C344 117 360 126 370 143 379 159 380 181 371 200L352 212C352 188 333 171 309 171 285 171 267 188 267 212H133C133 188 114 171 90 171 66 171 47 188 47 212L36 209C32 208 30 205 29 202Z"/>
-              <path class="white" d="M137 121C148 98 164 78 180 68 188 63 198 61 210 61H221C226 61 228 64 228 69L230 117C230 120 228 122 225 122H140C136 122 135 123 137 121Z"/>
-              <path class="white" d="M245 65C258 64 274 68 288 79 297 87 306 101 316 115 318 118 317 122 313 122H251C247 122 245 120 245 116V68C245 66 245 65 245 65Z"/>
-              <path class="white" d="M40 155C47 144 62 139 77 141L85 148C79 157 67 163 53 164L43 162C40 160 39 158 40 155Z"/>
-              <path class="white" d="M340 136C351 132 363 138 367 148L365 157 348 153C343 149 340 142 340 136Z"/>
-              <path class="ink" d="M145 104C136 97 122 96 119 103C117 108 122 112 132 113L146 112C150 110 150 107 145 104Z"/>
-              <rect class="white" x="207" y="131" width="18" height="4.5" rx="2.25"/>
-              <rect class="white" x="259" y="129" width="18" height="4.5" rx="2.25"/>
-              <circle class="ink" cx="90" cy="209" r="34"/>
-              <circle class="ink" cx="310" cy="209" r="34"/>
-              <g fill="none" stroke="#fff" stroke-linecap="round">
-                <circle cx="90" cy="209" r="17" stroke-width="3.2"/>
-                <circle cx="310" cy="209" r="17" stroke-width="3.2"/>
-                <path stroke-width="3" d="M90 192V226M75 200.3L105 217.7M75 217.7L105 200.3"/>
-                <path stroke-width="3" d="M310 192V226M295 200.3L325 217.7M295 217.7L325 200.3"/>
-              </g>
-              <circle class="white" cx="90" cy="209" r="3.6"/>
-              <circle class="white" cx="310" cy="209" r="3.6"/>
-            </svg>
-          </div>
-          <div class="guide-mode guide-mode-odometer">
-            <svg class="guide-view guide-view-odometer" viewBox="0 0 400 270" aria-hidden="true">
-              <path class="ink" d="M62 232C62 137 109 66 200 66 291 66 338 137 338 232 338 241 331 246 321 246H79C69 246 62 241 62 232Z"/>
-              <g fill="none" stroke="#fff">
-                <circle cx="140" cy="151" r="43" stroke-width="4.5"/>
-                <circle cx="260" cy="151" r="43" stroke-width="4.5"/>
-                <circle cx="140" cy="151" r="36" stroke-width="2.5" stroke-dasharray="2 6.1" stroke-linecap="round"/>
-                <circle cx="260" cy="151" r="36" stroke-width="2.5" stroke-dasharray="2 6.1" stroke-linecap="round"/>
-                <path stroke-width="3.5" stroke-linecap="round" d="M140 151L118 131M260 151L281 131"/>
-              </g>
-              <circle class="white" cx="140" cy="151" r="4.5"/>
-              <circle class="white" cx="260" cy="151" r="4.5"/>
-              <rect class="white" x="156" y="201" width="88" height="31" rx="7"/>
-              <text x="200" y="212" fill="#5b5b5b" font-family="Inter, ui-sans-serif, sans-serif" font-size="5.5" font-weight="800" text-anchor="middle" letter-spacing="1.3">ODOMETER</text>
-              <text x="200" y="225" fill="#060606" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="800" text-anchor="middle" letter-spacing=".7">128456</text>
-              <g fill="#fff">
-                <circle cx="98" cy="96" r="3"/>
-                <circle cx="302" cy="96" r="3"/>
-                <circle cx="84" cy="177" r="3"/>
-                <circle cx="316" cy="177" r="3"/>
-              </g>
-            </svg>
-          </div>
+          <div class="guide-mode guide-mode-front"><img class="guide-img" src="/guide-front.svg" alt="" aria-hidden="true"></div>
+          <div class="guide-mode guide-mode-back"><img class="guide-img" src="/guide-rear.svg" alt="" aria-hidden="true"></div>
+          <div class="guide-mode guide-mode-left"><img class="guide-img" src="/guide-left.svg" alt="" aria-hidden="true"></div>
+          <div class="guide-mode guide-mode-right"><img class="guide-img" src="/guide-right.svg" alt="" aria-hidden="true"></div>
+          <div class="guide-mode guide-mode-odometer"><img class="guide-img" src="/guide-odometer.svg" alt="" aria-hidden="true"></div>
           <span id="driverGuideLabel" class="driver-guide-label">FRONT</span>
        </div>
     </div>
