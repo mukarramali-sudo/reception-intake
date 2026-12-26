@@ -85,10 +85,14 @@ If vehicle-detail fields are visible, call it BACK even if the header says
 "vehicle registration". If owner/plate fields are visible, call it FRONT.
 Set side to other only when those fields cannot be read because of glare, blur,
 or angle. Set allCornersVisible to true only when all four outer corners of the
-physical card are visible in the image with no edge cropped out or hidden.
-It is false if any corner is outside the image, outside the guide, covered, or
-too blurred to confirm. Do not guess that another card is a Mulkiya. Return only
-JSON, without markdown or explanation outside it.
+physical card are visible in the image with no edge cropped out or hidden. The
+saved image contains the complete camera frame but does not contain the on-screen
+guide overlay, so judge only the physical card itself. A card with a visible
+background margin on all four sides counts as true even if the corners are
+rounded, lightly colored, or not sharply outlined. Set it false only when a
+corner is visibly cut off, covered, or the card edge cannot be seen at all.
+Do not guess that another card is a Mulkiya. Return only JSON, without markdown
+or explanation outside it.
 `;
 
 function objectOrEmpty(value) {
