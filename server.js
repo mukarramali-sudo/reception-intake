@@ -289,11 +289,14 @@ function findMulkiyaMatch(inspection) {
 function findPendingDriverIntake(details) {
   const candidates = records.filter((record) => (
     record.needsMulkiya === true
-    && inspectionMatchesDetails({
-      carPlate: [details?.plate?.code, details?.plate?.number].filter(Boolean).join(' '),
-      carPlateNumber: details?.plate?.number,
-      carPlateCode: details?.plate?.code,
-    }, details)
+    && (
+      inspectionMatchesDetails(record.inspection, details)
+      || inspectionMatchesDetails({
+        carPlate: [details?.plate?.code, details?.plate?.number].filter(Boolean).join(' '),
+        carPlateNumber: details?.plate?.number,
+        carPlateCode: details?.plate?.code,
+      }, details)
+    )
   ));
   return candidates.length === 1 ? candidates[0] : null;
 }
