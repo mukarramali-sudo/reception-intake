@@ -105,6 +105,14 @@ function renderDriverSteps() {
   driver$('#driverCameraSubtitle').textContent = current?.hint || 'Sending all photos to AI…';
   const guide = driver$('#driverGuide');
   if (guide) guide.className = `driver-guide guide-${current?.key || 'complete'}`;
+  const caption = driver$('#driverGuideCaption');
+  if (caption) {
+    caption.textContent = current?.key === 'odometer'
+      ? 'CENTER DASHBOARD'
+      : current?.key === 'left' || current?.key === 'right'
+        ? 'FIT FULL SIDE'
+        : `FIT FULL ${current?.label?.toUpperCase() || 'VEHICLE'}`;
+  }
   driver$('#driverProgress').innerHTML = `<strong>${Object.keys(driverState.files).length} / 5</strong> photos captured`;
   driver$('#driverSteps').innerHTML = DRIVER_STEPS.map((item, index) => {
     const state = driverState.files[item.key] ? 'done' : index === driverState.step ? 'current' : '';
