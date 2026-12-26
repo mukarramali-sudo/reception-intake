@@ -384,9 +384,10 @@ async function inspectVehicle(details, imageDataUrls) {
     || (observedPlate.match(/\d+/)?.[0] || '');
   const expectedCode = normalizePlate(details?.plate?.code);
   const observedCode = normalizePlate(raw.carPlateCode);
-  const numberMatches = Boolean(observedNumber)
-    && (!expectedNumber || expectedNumber === observedNumber);
-  const codeMatches = !expectedCode || !observedCode || expectedCode === observedCode;
+  const numberMatches = Boolean(expectedNumber && observedNumber)
+    && expectedNumber === observedNumber;
+  const codeMatches = !expectedCode
+    || Boolean(observedCode && expectedCode === observedCode);
   const odometer = raw.odometerKm === null || raw.odometerKm === undefined
     ? null
     : String(raw.odometerKm).replace(/[^\d]/g, '') || null;

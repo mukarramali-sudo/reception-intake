@@ -130,8 +130,6 @@ function customerProjection(record) {
 
   return {
     id: record.id,
-    createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
     stage: record.stage,
     stageIndex: stageIndex(record.stage),
     city,
@@ -431,32 +429,6 @@ app.get('/api/intakes/:id/customer', (request, response) => {
 
   // Deliberately return only customerProjection. No owner, VIN, dates, or raw OCR text.
   response.json(customerProjection(record));
-});
-
-app.post('/api/intakes', requireReception, (request, response) => {
-  if (!validDetails(request.body?.details)) {
-    return response.status(400).json({ error: 'Mulkiya details are required.' });
-  }
-  const record = createIntakeRecord(request.body.details);
-  response.status(201).json(receptionProjection(record));
-});
-
-app.patch('/api/intakes/:id/stage', requireReception, (request, response) => {
-  const record = records.find((item) => item.id === request.params.id);
-  const nextStage = request.body?.stage;
-
-  if (!record) return response.status(404).json({ error: 'Intake not found.' });
-  if (!STAGES.some((item) => item.key === nextStage)) {
-    return response.status(400).json({ error: 'Unknown workflow stage.' });
-  }
-  if (stageIndex(nextStage) < stageIndex(record.stage)) {
-    return response.status(400).json({ error: 'The workflow cannot move backwards.' });
-  }
-
-  record.stage = nextStage;
-  record.updatedAt = now();
-  persistRecords();
-  response.json(receptionProjection(record));
 });
 
 app.get('/login', (_request, response) => {
