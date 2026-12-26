@@ -32,13 +32,16 @@ npm start
 
 Open `http://localhost:3030`.
 
-The server uses an OpenAI-compatible vision endpoint. For OpenRouter, set:
+The server supports Gemini directly (recommended for the free Gemini API) or an OpenAI-compatible vision endpoint. For Gemini, set:
 
 ```text
-VISION_BASE_URL=https://openrouter.ai/api/v1
-VISION_MODEL=your-vision-model
-VISION_API_KEY=your_key_here
+VISION_PROVIDER=gemini
+VISION_MODEL=gemini-2.5-flash
+GEMINI_API_KEY=your_gemini_key_here
 ```
+
+For OpenRouter instead, set `VISION_PROVIDER=openrouter`, `VISION_BASE_URL=https://openrouter.ai/api/v1`,
+`VISION_MODEL=your-vision-model`, and `VISION_API_KEY=your_key_here`.
 
 The API key must stay on the server. Card images are held in memory during analysis and are not written to disk by this project. Workflow records are stored in `data/intakes.json` for this prototype; use a private database before production.
 

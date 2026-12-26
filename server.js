@@ -171,8 +171,10 @@ const upload = multer({
 app.get('/api/health', (_request, response) => {
   response.json({
     ok: true,
-    visionConfigured: Boolean(process.env.VISION_API_KEY),
-    model: process.env.VISION_MODEL || 'gpt-4o-mini',
+    visionConfigured: Boolean(process.env.VISION_API_KEY || process.env.GEMINI_API_KEY),
+    provider: process.env.VISION_PROVIDER || (process.env.GEMINI_API_KEY ? 'gemini' : 'openrouter'),
+    model: process.env.VISION_MODEL
+      || (process.env.GEMINI_API_KEY ? 'gemini-2.5-flash' : 'gpt-4o-mini'),
     loginConfigured: Boolean(RECEPTION_PASSWORD),
   });
 });

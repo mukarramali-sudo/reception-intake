@@ -1,5 +1,11 @@
-const VISION_BASE_URL = (process.env.VISION_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
-const VISION_MODEL = process.env.VISION_MODEL || 'gpt-4o-mini';
+const VISION_PROVIDER = (process.env.VISION_PROVIDER || 'openrouter').trim().toLowerCase();
+const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
+const VISION_API_KEY = (process.env.VISION_API_KEY || '').trim();
+const USE_GEMINI = VISION_PROVIDER === 'gemini' || Boolean(GEMINI_API_KEY);
+const VISION_BASE_URL = (process.env.VISION_BASE_URL
+  || (USE_GEMINI ? 'https://generativelanguage.googleapis.com/v1beta/openai' : 'https://api.openai.com/v1')
+).replace(/\/+$/, '');
+const VISION_MODEL = process.env.VISION_MODEL || (USE_GEMINI ? 'gemini-2.5-flash' : 'gpt-4o-mini');
 
 const SYSTEM_PROMPT = `
 You extract structured data from UAE vehicle registration cards called a Mulkiya.
@@ -57,8 +63,87 @@ function objectOrEmpty(value) {
   return value && typeof value === 'object' ? value : {};
 }
 
+function parseJsonContent(content) {
+  const text = typeof content === 'string' ? content.trim() : JSON.stringify(content || {});
+  try {
+    return JSON.parse(text);
+  } catch {
+    const start = text.indexOf('{');
+    const end = text.lastIndexOf('}');
+    if (start >= 0 && end > start) return JSON.parse(text.slice(start, end + 1));
+    throw new Error('The vision model did not return valid JSON.');
+  }
+}
+
+function imagePart(dataUrl) {
+  const match = String(dataUrl).match(/^data:([^;]+);base64,(.+)$/);
+  if (!match) throw new Error('Invalid Mulkiya image data.');
+  return { mimeType: match[1], data: match[2] };
+}
+
+async function callGemini(dataUrls) {
+  const parts = [
+    { text: MULKIYA_PROMPT },
+    ...dataUrls.flatMap((dataUrl, index) => {
+      const image = imagePart(dataUrl);
+      return [
+        { text: `MULKIYA ${index === 0 ? 'FRONT' : 'BACK'} IMAGE` },
+        { inlineData: image },
+      ];
+    }),
+  ];
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(VISION_MODEL)}:generateContent`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': GEMINI_API_KEY,
+      },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts }],
+        generationConfig: {
+          temperature: 0,
+          maxOutputTokens: 1400,
+          responseMimeType: 'application/json',
+        },
+      }),
+    },
+  );
+  const body = await response.text();
+  if (!response.ok) {
+    const error = new Error(`Gemini vision API error (${response.status}).`);
+    error.status = 502;
+    error.details = body.slice(0, 500);
+    throw error;
+  }
+  let parsed;
+  try {
+    const payload = JSON.parse(body);
+    const content = payload.candidates?.[0]?.content?.parts
+      ?.filter((part) => !part.thought && typeof part.text === 'string')
+      .map((part) => part.text)
+      .join('');
+    parsed = parseJsonContent(content);
+  } catch (error) {
+    if (error.message === 'The vision model did not return valid JSON.') throw error;
+    const parseError = new Error('Gemini did not return valid JSON.');
+    parseError.status = 502;
+    throw parseError;
+  }
+  return objectOrEmpty(parsed);
+}
+
 async function callVision(dataUrls) {
-  if (!process.env.VISION_API_KEY) {
+  if (USE_GEMINI) {
+    if (!GEMINI_API_KEY) {
+      const error = new Error('GEMINI_API_KEY is not configured.');
+      error.status = 503;
+      throw error;
+    }
+    return callGemini(dataUrls);
+  }
+  if (!VISION_API_KEY) {
     const error = new Error('VISION_API_KEY is not configured.');
     error.status = 503;
     throw error;
@@ -68,7 +153,7 @@ async function callVision(dataUrls) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${process.env.VISION_API_KEY}`,
+    Authorization: `Bearer ${VISION_API_KEY}`,
     },
     body: JSON.stringify({
       model: VISION_MODEL,
@@ -103,7 +188,7 @@ async function callVision(dataUrls) {
   try {
     const json = JSON.parse(body);
     const content = json.choices?.[0]?.message?.content;
-    parsed = typeof content === 'string' ? JSON.parse(content) : content;
+    parsed = parseJsonContent(content);
   } catch {
     const error = new Error('The vision model did not return valid JSON.');
     error.status = 502;
@@ -159,6 +244,7 @@ async function extractMulkia(frontDataUrl, backDataUrl) {
     meta: {
       model: VISION_MODEL,
       providerBaseUrl: VISION_BASE_URL,
+      provider: USE_GEMINI ? 'gemini' : VISION_PROVIDER,
       sidesRead: dataUrls.length,
     },
   };
