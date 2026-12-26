@@ -27,7 +27,7 @@
     .driver-guide { position:absolute; width:min(92vw,620px); max-width:100%; max-height:100%; aspect-ratio:460/352; pointer-events:none; }
     .guide-mode { position:absolute; inset:0; display:none; }
     .guide-front .guide-mode-front, .guide-back .guide-mode-back, .guide-left .guide-mode-left, .guide-right .guide-mode-right, .guide-odometer .guide-mode-odometer { display:block; }
-    .guide-img { display:block; width:100%; height:100%; object-fit:contain; filter:drop-shadow(0 0 1px rgb(255 255 255 / .95)) drop-shadow(0 0 2.5px rgb(255 255 255 / .7)) drop-shadow(0 4px 10px rgb(0 0 0 / .5)); }
+    .guide-img { display:block; width:100%; height:100%; object-fit:contain; filter:drop-shadow(0 1px 1px rgb(0 0 0 / .95)) drop-shadow(0 0 3px rgb(0 0 0 / .8)) drop-shadow(0 2px 6px rgb(0 0 0 / .5)); }
     .driver-guide-label { position:absolute; z-index:4; left:50%; bottom:8px; transform:translateX(-50%); padding:6px 11px; border:1px solid #bbf7d088; border-radius:999px; color:#ecfdf5; background:#15803dcc; box-shadow:0 3px 12px #0006; font-size:10px; font-weight:800; letter-spacing:.08em; white-space:nowrap; }
     .driver-controls { padding:14px 16px 24px; border-top:1px solid #1f2937; background:#0b1016; }.driver-steps { display:grid; grid-template-columns:repeat(5,1fr); gap:5px; margin-bottom:13px; }
     .driver-step { min-width:0; padding:8px 3px; border:1px solid #374151; border-radius:7px; color:#94a3b8; text-align:center; font-size:9px; }.driver-step.current { border-color:#22c55e; color:#fff; }.driver-step.done { border-color:#16a34a; color:#86efac; background:#052e1a; }
@@ -60,11 +60,11 @@
       <div class="driver-video-wrap">
        <video id="driverVideo" class="driver-video" autoplay muted playsinline></video>
          <div id="driverGuide" class="driver-guide guide-front">
-          <div class="guide-mode guide-mode-front"><img class="guide-img" src="/guide-front.svg" alt="" aria-hidden="true"></div>
-          <div class="guide-mode guide-mode-back"><img class="guide-img" src="/guide-rear.svg" alt="" aria-hidden="true"></div>
-          <div class="guide-mode guide-mode-left"><img class="guide-img" src="/guide-left.svg" alt="" aria-hidden="true"></div>
-          <div class="guide-mode guide-mode-right"><img class="guide-img" src="/guide-right.svg" alt="" aria-hidden="true"></div>
-          <div class="guide-mode guide-mode-odometer"><img class="guide-img" src="/guide-odometer.svg" alt="" aria-hidden="true"></div>
+          <div class="guide-mode guide-mode-front"><img class="guide-img" src="/guide-front.svg?v=2" alt="" aria-hidden="true"></div>
+          <div class="guide-mode guide-mode-back"><img class="guide-img" src="/guide-rear.svg?v=2" alt="" aria-hidden="true"></div>
+          <div class="guide-mode guide-mode-left"><img class="guide-img" src="/guide-left.svg?v=2" alt="" aria-hidden="true"></div>
+          <div class="guide-mode guide-mode-right"><img class="guide-img" src="/guide-right.svg?v=2" alt="" aria-hidden="true"></div>
+          <div class="guide-mode guide-mode-odometer"><img class="guide-img" src="/guide-odometer.svg?v=2" alt="" aria-hidden="true"></div>
           <span id="driverGuideLabel" class="driver-guide-label">FRONT</span>
        </div>
     </div>
