@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
-const { extractMulkia } = require('./extractor');
+const { extractMulkia, verifyMulkia } = require('./extractor');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3030);
@@ -229,6 +229,22 @@ app.post('/api/scan-mulkia', requireReception, upload.fields([
     response.status(error.status || 500).json({
       error: error.message || 'Unable to read the Mulkiya.',
       details: error.details,
+    });
+  }
+});
+
+app.post('/api/verify-mulkia', requireReception, upload.single('image'), async (request, response) => {
+  try {
+    if (!request.file) {
+      return response.status(400).json({ error: 'A camera image is required.' });
+    }
+    const side = request.body?.side === 'back' ? 'back' : 'front';
+    const dataUrl = `data:${request.file.mimetype};base64,${request.file.buffer.toString('base64')}`;
+    response.json({ verification: await verifyMulkia(dataUrl, side) });
+  } catch (error) {
+    console.error('[verify-mulkia]', error);
+    response.status(error.status || 500).json({
+      error: error.message || 'Unable to verify the Mulkiya image.',
     });
   }
 });

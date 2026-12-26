@@ -61,6 +61,24 @@ Rules:
   headings, explanations, or text outside the JSON object.
 `;
 
+const MULKIYA_VERIFY_PROMPT = (expectedSide) => `
+Look at this single camera image and identify the document inside the frame.
+Return exactly this JSON object:
+{
+  "isMulkia": boolean,
+  "side": "front"|"back"|"other",
+  "confidence": number,
+  "reason": string
+}
+
+This is a UAE vehicle registration card (Mulkiya) checker. Set isMulkia to true
+ONLY when the visible document is clearly a UAE vehicle registration card, not an
+Emirates ID, driving licence, bank card, passport, phone screen, paper, or random
+object. The expected side is ${expectedSide}. Set side to other and isMulkia to
+false when it is not clearly a Mulkiya or the side cannot be identified. Do not
+guess. Return only JSON, without markdown or explanation outside the object.
+`;
+
 function objectOrEmpty(value) {
   return value && typeof value === 'object' ? value : {};
 }
@@ -87,7 +105,7 @@ function parseJsonContent(content) {
   }
 }
 
-async function callGemini(dataUrls) {
+async function callGemini(dataUrls, prompt, maxTokens) {
   const response = await fetch(
     'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
     {
@@ -99,14 +117,14 @@ async function callGemini(dataUrls) {
       body: JSON.stringify({
         model: VISION_MODEL,
         temperature: 0,
-        max_tokens: 3000,
+        max_tokens: maxTokens,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
           {
             role: 'user',
             content: [
-              { type: 'text', text: MULKIYA_PROMPT },
+              { type: 'text', text: prompt },
               ...dataUrls.flatMap((dataUrl, index) => [
                 { type: 'text', text: `MULKIYA ${index === 0 ? 'FRONT' : 'BACK'} IMAGE` },
                 { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } },
@@ -139,14 +157,14 @@ async function callGemini(dataUrls) {
   return objectOrEmpty(parsed);
 }
 
-async function callVision(dataUrls) {
+async function callVision(dataUrls, prompt = MULKIYA_PROMPT, maxTokens = 3000) {
   if (USE_GEMINI) {
     if (!GEMINI_API_KEY) {
       const error = new Error('GEMINI_API_KEY is not configured.');
       error.status = 503;
       throw error;
     }
-    return callGemini(dataUrls);
+    return callGemini(dataUrls, prompt, maxTokens);
   }
   if (!VISION_API_KEY) {
     const error = new Error('VISION_API_KEY is not configured.');
@@ -170,7 +188,7 @@ async function callVision(dataUrls) {
         {
           role: 'user',
           content: [
-            { type: 'text', text: MULKIYA_PROMPT },
+             { type: 'text', text: prompt },
             ...dataUrls.flatMap((dataUrl, index) => [
               { type: 'text', text: `MULKIYA ${index === 0 ? 'FRONT' : 'BACK'} IMAGE` },
               { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } },
@@ -210,7 +228,7 @@ async function extractMulkia(frontDataUrl, backDataUrl) {
     error.status = 400;
     throw error;
   }
-  const raw = await callVision(dataUrls);
+  const raw = await callVision(dataUrls, MULKIYA_PROMPT, 3000);
   const plate = objectOrEmpty(raw.plate);
   const owner = objectOrEmpty(raw.owner);
   const vehicle = objectOrEmpty(raw.vehicle);
@@ -255,4 +273,19 @@ async function extractMulkia(frontDataUrl, backDataUrl) {
   };
 }
 
-module.exports = { extractMulkia };
+async function verifyMulkia(dataUrl, expectedSide = 'front') {
+  const side = expectedSide === 'back' ? 'back' : 'front';
+  const raw = await callVision([dataUrl], MULKIYA_VERIFY_PROMPT(side), 350);
+  const detectedSide = ['front', 'back', 'other'].includes(raw.side) ? raw.side : 'other';
+  const confidence = typeof raw.confidence === 'number'
+    ? Math.max(0, Math.min(1, raw.confidence))
+    : null;
+  return {
+    isMulkia: raw.isMulkia === true && detectedSide === side,
+    side: detectedSide,
+    confidence,
+    reason: typeof raw.reason === 'string' ? raw.reason.slice(0, 160) : '',
+  };
+}
+
+module.exports = { extractMulkia, verifyMulkia };
