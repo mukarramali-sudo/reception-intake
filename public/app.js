@@ -495,7 +495,7 @@ function renderProcess(record) {
       <span class="timeline-state">${stage.state === 'complete' ? 'Done' : stage.state === 'current' ? 'Current' : 'Next'}</span>
     </div>
   `).join('');
-  const progress = Math.round((customer.stageIndex / Math.max(1, customer.stages.length - 1)) * 100);
+  const progress = Math.round(((customer.stageIndex + 1) / Math.max(1, customer.stages.length)) * 100);
   const progressFill = $('#workflowProgressFill');
   const progressLabel = $('#workflowProgressLabel');
   if (progressFill) progressFill.style.width = `${progress}%`;
@@ -527,12 +527,22 @@ function renderQueue() {
   }
   $('#queueList').innerHTML = state.records.map((record) => {
     const customer = record.customer;
+    const currentStage = customer.stages[customer.stageIndex] || customer.stages[0];
+    const stageCount = Math.max(1, customer.stages.length);
+    const progress = Math.round(((customer.stageIndex + 1) / stageCount) * 100);
     const stageClass = record.stage === 'driver' ? 'driver' : record.stage === 'job' ? 'job' : '';
     return `<div class="queue-row">
       <div><span class="queue-id">${esc(record.id)}</span></div>
       <div class="queue-vehicle">${esc(customer.vehicle.label)}<small>${esc(customer.city)}</small></div>
       <div class="queue-plate">${esc(customer.plate.code)} · ${esc(customer.plate.number)}</div>
-      <div><span class="queue-stage ${stageClass}">${esc(customer.stages[customer.stageIndex].shortLabel)}</span></div>
+      <div class="queue-stage-cell">
+        <div class="queue-stage-line">
+          <span class="queue-stage ${stageClass}">${esc(currentStage.shortLabel)}</span>
+          <strong class="queue-percent">${progress}%</strong>
+        </div>
+        <div class="queue-progress-track"><span style="width:${progress}%"></span></div>
+        <small class="queue-progress-meta">${customer.stageIndex + 1} of ${stageCount} stages</small>
+      </div>
       <span class="queue-auto">${record.stage === 'driver' ? 'Driver assigned' : record.stage === 'job' ? 'Complete' : 'Processing'}</span>
     </div>`;
   }).join('');

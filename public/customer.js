@@ -36,7 +36,7 @@ function render(data) {
       <span class="customer-city">● ${esc(data.city)}</span>
     </div>
   `;
-  const progress = Math.round((data.stageIndex / Math.max(1, data.stages.length - 1)) * 100);
+  const progress = Math.round(((data.stageIndex + 1) / Math.max(1, data.stages.length)) * 100);
   $('#customerProgressFill').style.width = `${progress}%`;
   $('#customerProgressLabel').textContent = data.stage === 'job'
     ? 'Job created automatically'
