@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f7f5">
   <title>Reception Intake</title>
-  <link rel="stylesheet" href="/styles.css?v=workflow-v6">
+  <link rel="stylesheet" href="/styles.css?v=workflow-v7">
 </head>
 <body>
   <div class="app-shell">
@@ -17,19 +17,6 @@
           <small>Royal Swiss Auto Service</small>
         </span>
       </a>
-
-      <nav class="nav" aria-label="Main navigation">
-        <a class="nav-link active" href="#queue" data-queue-filter="in-progress">
-          <span class="nav-icon">◷</span>
-          In progress
-          <span id="queueInProgressCount" class="nav-count">0</span>
-        </a>
-        <a class="nav-link" href="#queue" data-queue-filter="completed">
-          <span class="nav-icon">✓</span>
-          Completed
-          <span id="queueCompletedCount" class="nav-count">0</span>
-        </a>
-      </nav>
 
       <div class="sidebar-bottom">
         <div class="privacy-note">
@@ -144,14 +131,15 @@
             </section>
 
             <div id="selectedIdentity" class="selected-identity"></div>
-            <div id="selectedFacts" class="selected-facts"></div>
             <section id="selectedPhotos" class="selected-section"></section>
+            <div id="selectedFacts" class="selected-facts"></div>
             <section id="selectedWorkflow" class="selected-section"></section>
             <section id="selectedJobRequest" class="job-request-card"></section>
           </div>
         </section>
       </section>
 
+      <dialog id="newIntakeDialog" class="intake-dialog">
       <section id="new-intake" class="workspace-grid scan-workspace">
         <article class="panel scan-panel">
           <div class="panel-heading">
@@ -160,7 +148,10 @@
                 <h2>Scan registration card</h2>
                 <p>Capture both sides of the UAE vehicle registration card. AI will read them together.</p>
             </div>
-            <span class="step-number">01</span>
+            <div class="scan-panel-actions">
+              <span class="step-number">01</span>
+              <button id="closeIntakeDialog" class="camera-close scan-dialog-close" type="button" aria-label="Close new intake">×</button>
+            </div>
           </div>
 
           <div id="dropzone" class="dropzone">
@@ -227,6 +218,7 @@
         </article>
 
       </section>
+      </dialog>
 
       <section id="detailsPanel" class="panel details-panel hidden">
         <div class="panel-heading">
@@ -248,6 +240,6 @@
 
     </main>
   </div>
-  <script src="/app.js?v=workflow-v6"></script>
+  <script src="/app.js?v=workflow-v7"></script>
 </body>
 </html>

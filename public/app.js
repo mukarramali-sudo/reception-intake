@@ -271,6 +271,7 @@ async function scanMulkia() {
     const result = await request('/api/scan-mulkia', { method: 'POST', body: form });
     state.details = result.details;
     state.intake = result.intake;
+    $('#newIntakeDialog')?.close();
     renderDetails();
     renderProcess(state.intake);
     setMessage('Card saved to CRM and assigned to the driver automatically. Vehicle photos will advance this intake to a job request.', 'success');
@@ -611,7 +612,7 @@ function renderSelectedIntake(record = selectedRecord()) {
     label,
     photo: recordPhoto(record, slot),
   }));
-  const capturedPhotos = photos.filter(({ photo }) => photo?.capturedAt || photo?.available).length;
+  const capturedPhotos = photos.filter(({ photo }) => photo?.available).length;
   const powertrain = inspection.powertrain || vehicle.powertrain || 'Not read';
   const bodyType = vehicle.bodyType || 'Not read';
   const odometer = inspection.odometerKm
@@ -620,8 +621,8 @@ function renderSelectedIntake(record = selectedRecord()) {
   const plateText = [plate.code, plate.number].filter(Boolean).join(' · ') || 'Not read';
   const ownerName = owner.name || owner.nameEn || owner.nameAr || 'Owner not read';
 
-  $('#selectedIntakeTitle').textContent = customer.vehicle?.label || vehicle.label || 'Vehicle details';
-  $('#selectedIntakeSubtitle').textContent = `${record.id} · Updated ${formatTime(record.updatedAt || record.createdAt)}`;
+  $('#selectedIntakeTitle').textContent = ownerName;
+  $('#selectedIntakeSubtitle').textContent = `${plateText} · ${customer.vehicle?.label || vehicle.label || 'Vehicle details'} · ${record.id}`;
   $('#selectedStageBadge').textContent = stageLabel;
   $('#selectedStageBadge').className = `selected-stage-badge ${record.stage || ''}`;
   renderTopStage(record);
@@ -632,66 +633,58 @@ function renderSelectedIntake(record = selectedRecord()) {
       <div class="selected-vehicle-copy">
         <span class="selected-kicker">VEHICLE</span>
         <h3>${esc(customer.vehicle?.label || vehicle.label || 'Vehicle details pending')}</h3>
-        <p>${esc([vehicle.year, vehicle.color, vehicle.bodyType].filter(Boolean).join(' · ') || 'Vehicle details pending')}</p>
+        <p>${esc(`Owner: ${ownerName} · ${customer.city || 'UAE'}`)}</p>
       </div>
     </div>
     <div class="selected-identifiers">
-      <div class="identity-field">
-        ${workflowIcon('owner', 16)}
-        <span><small>Owner name</small><strong>${esc(ownerName)}</strong></span>
-      </div>
       <div class="identity-field">
         ${workflowIcon('card', 16)}
         <span><small>Plate number</small><strong>${esc(plateText)}</strong></span>
       </div>
       <div class="identity-field">
-        ${workflowIcon('location', 16)}
-        <span><small>City / emirate</small><strong>${esc(customer.city || 'UAE')}</strong></span>
+        ${workflowIcon('car', 16)}
+        <span><small>Vehicle</small><strong>${esc(customer.vehicle?.label || vehicle.label || 'Vehicle')}</strong></span>
       </div>
     </div>
   `;
 
   $('#selectedFacts').innerHTML = [
-    ['Plate number', plateText, 'card'],
-    ['Odometer', odometer, 'gauge'],
-    ['Powertrain', powertrain, 'power'],
-    ['Vehicle type', bodyType, 'car'],
-    ['Assigned driver', record.assignedDriver || 'Waiting for assignment', 'owner'],
-    ['Last updated', formatDate(record.updatedAt || record.createdAt), 'crm'],
+    ['رقم اللوحة', plateText, 'card'],
+    ['عداد الكيلومترات', odometer, 'gauge'],
+    ['نوع المحرك', powertrain, 'power'],
+    ['نوع المركبة', bodyType, 'car'],
+    ['اسم العميل', ownerName, 'owner'],
+    ['المدينة', customer.city || 'UAE', 'location'],
   ].map(([label, value, icon]) => `
     <div class="selected-fact">
       <span class="selected-fact-icon">${workflowIcon(icon, 16)}</span>
-      <span><small>${esc(label)}</small><strong>${esc(valueOr(value))}</strong></span>
+      <span><small dir="rtl">${esc(label)}</small><strong>${esc(valueOr(value))}</strong></span>
     </div>
   `).join('');
 
-  $('#selectedPhotos').innerHTML = `
+  const uploadedPhotos = photos.filter(({ photo }) => photo?.available);
+  $('#selectedPhotos').innerHTML = uploadedPhotos.length ? `
     <div class="selected-section-heading">
       <div>
         <p class="eyebrow">VEHICLE INSPECTION</p>
-        <h3>Photos &amp; odometer</h3>
+        <h3>صور المركبة / Vehicle photos</h3>
       </div>
-      <span class="photo-count">${capturedPhotos} / ${PHOTO_SLOTS.length} captured</span>
+      <span class="photo-count">${uploadedPhotos.length} / ${PHOTO_SLOTS.length} uploaded</span>
     </div>
     <div class="photo-gallery">
-      ${photos.map(({ slot, label, photo }) => {
-        const captured = Boolean(photo?.capturedAt || photo?.available);
-        const image = photo?.url
-          ? `<img src="${esc(photo.url)}" alt="${esc(label)} photo">`
-          : `<span class="photo-placeholder">${workflowIcon(slot === 'odometer' ? 'gauge' : 'photo', 22)}</span>`;
+      ${uploadedPhotos.map(({ slot, label, photo }) => {
+        const image = `<img src="${esc(photo.url)}" alt="${esc(label)} photo">`;
         const sublabel = slot === 'odometer' && inspection.odometerKm
           ? `${esc(inspection.odometerKm)} km read`
-          : captured
-            ? 'Photo captured'
-            : 'Not captured';
-        return `<div class="photo-card ${captured ? 'captured' : 'pending'}">
-          <div class="photo-thumb">${image}<span class="photo-state">${captured ? '✓' : '—'}</span></div>
+          : 'Photo uploaded';
+        return `<div class="photo-card captured">
+          <div class="photo-thumb">${image}<span class="photo-state">✓</span></div>
           <strong>${esc(label)}</strong>
           <small>${sublabel}</small>
         </div>`;
       }).join('')}
     </div>
-  `;
+  ` : '';
 
   $('#selectedWorkflow').innerHTML = `
     <div class="selected-section-heading">
@@ -731,18 +724,12 @@ function renderSelectedIntake(record = selectedRecord()) {
 
 function setQueueFilter(filter) {
   state.queueFilter = filter === 'completed' ? 'completed' : 'in-progress';
-  document.querySelectorAll('[data-queue-filter]').forEach((link) => {
-    link.classList.toggle('active', link.dataset.queueFilter === state.queueFilter);
-  });
-  document.querySelector('.nav-link[href="#new-intake"]')?.classList.remove('active');
   renderQueue();
 }
 
 function renderQueue() {
   const inProgress = state.records.filter((record) => record.stage !== 'job');
   const completed = state.records.filter((record) => record.stage === 'job');
-  $('#queueInProgressCount').textContent = inProgress.length;
-  $('#queueCompletedCount').textContent = completed.length;
   $('#queuePanelInProgressCount').textContent = inProgress.length;
   $('#queuePanelCompletedCount').textContent = completed.length;
   $('#statOpen').textContent = inProgress.length;
@@ -754,7 +741,7 @@ function renderQueue() {
     const stageLabel = record.needsMulkiya ? 'Card needed' : currentStage?.shortLabel || 'Processing';
     const stageClass = record.needsMulkiya ? 'pending' : record.stage === 'driver' ? 'driver' : record.stage === 'job' ? 'job' : '';
     const selected = selectedRecord()?.id === record.id;
-    const photos = (record.driverPhotos || []).filter((photo) => photo.capturedAt || photo.available).length;
+    const photos = (record.driverPhotos || []).filter((photo) => photo.available).length;
     const secondary = record.stage === 'job'
       ? record.jobNumber || 'Job request created'
       : `${photos} / ${PHOTO_SLOTS.length} photos · ${customer.city || 'UAE'}`;
@@ -833,7 +820,12 @@ function resetIntake() {
   $('#detailsPanel').classList.add('hidden');
   renderSelectedIntake(selectedRecord());
   setMessage('');
-  document.querySelector('#new-intake').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function openNewIntake() {
+  resetIntake();
+  const dialog = $('#newIntakeDialog');
+  if (dialog && !dialog.open) dialog.showModal();
 }
 
 $('#manualInput').addEventListener('change', (event) => pickFiles(event.target.files));
@@ -851,22 +843,14 @@ $('#dropzone').addEventListener('drop', (event) => {
 $('#startCamera').addEventListener('click', startCamera);
 $('#closeCamera').addEventListener('click', closeCamera);
 $('#captureSideButton').addEventListener('click', () => captureCurrentSide(true));
-$('#rescanButton').addEventListener('click', resetIntake);
-$('#newIntakeTop').addEventListener('click', resetIntake);
+$('#rescanButton').addEventListener('click', openNewIntake);
+$('#newIntakeTop').addEventListener('click', openNewIntake);
+$('#closeIntakeDialog').addEventListener('click', () => $('#newIntakeDialog').close());
+$('#newIntakeDialog').addEventListener('close', stopCamera);
 $('#refreshButton').addEventListener('click', loadRecords);
 document.addEventListener('click', (event) => {
   const recordButton = event.target.closest('[data-record-id]');
   if (recordButton) selectRecord(recordButton.dataset.recordId);
-});
-document.querySelectorAll('[data-queue-filter]').forEach((link) => {
-  link.addEventListener('click', (event) => {
-    event.preventDefault();
-    setQueueFilter(link.dataset.queueFilter);
-    $('#queue').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
-});
-document.querySelector('.nav-link[href="#new-intake"]')?.addEventListener('click', () => {
-  document.querySelectorAll('[data-queue-filter]').forEach((link) => link.classList.remove('active'));
 });
 $('#logoutButton').addEventListener('click', async () => {
   await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });

@@ -805,6 +805,45 @@ h2 { margin-bottom: 7px; font-size: 19px; letter-spacing: -.035em; }
   background: var(--green-soft);
   box-shadow: 0 0 0 4px rgba(31, 139, 102, .08);
 }
+.intake-dialog {
+  width: min(700px, calc(100% - 28px));
+  max-width: 700px;
+  max-height: calc(100vh - 28px);
+  padding: 0;
+  border: 0;
+  border-radius: 17px;
+  background: var(--surface);
+  box-shadow: 0 24px 80px rgba(24, 30, 27, .24);
+}
+.intake-dialog::backdrop {
+  background: rgba(17, 25, 21, .54);
+  backdrop-filter: blur(3px);
+}
+.intake-dialog #new-intake {
+  display: block;
+  margin: 0;
+  padding: 0;
+}
+.intake-dialog .scan-panel {
+  min-width: 0;
+  border: 0;
+  border-radius: 17px;
+  box-shadow: none;
+}
+.scan-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.scan-dialog-close {
+  flex: 0 0 auto;
+  color: var(--muted);
+  background: var(--soft);
+}
+.scan-dialog-close:hover {
+  color: var(--ink);
+  background: #e7eae7;
+}
 
 @media (max-width: 970px) {
   .live-intake-layout {
