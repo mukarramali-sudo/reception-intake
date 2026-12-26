@@ -20,10 +20,17 @@
       <h1>We have your car.</h1>
       <p class="customer-intro">Our team is moving your vehicle through the intake process.</p>
       <div id="customerCard"></div>
+      <div id="customerProgress" class="workflow-progress-wrap">
+        <div class="workflow-progress-meta">
+          <span>Live progress</span>
+          <strong id="customerProgressLabel">Mulkiya scanned</strong>
+        </div>
+        <div class="workflow-progress-track"><span id="customerProgressFill"></span></div>
+      </div>
       <div id="customerTimeline" class="customer-timeline"></div>
       <p class="customer-footnote">Please keep this screen open. Reception will let you know when your vehicle is ready.</p>
     </section>
   </main>
-  <script src="/customer.js"></script>
+  <script src="/customer.js?v=workflow-v1"></script>
 </body>
 </html>

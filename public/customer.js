@@ -34,6 +34,11 @@ function render(data) {
       <span class="customer-city">● ${esc(data.city)}</span>
     </div>
   `;
+  const progress = Math.round((data.stageIndex / Math.max(1, data.stages.length - 1)) * 100);
+  $('#customerProgressFill').style.width = `${progress}%`;
+  $('#customerProgressLabel').textContent = data.stage === 'job'
+    ? 'Job created automatically'
+    : data.stages[data.stageIndex]?.label || 'Processing';
   $('#customerTimeline').innerHTML = `
     <div class="timeline">
       ${data.stages.map((stage) => `
