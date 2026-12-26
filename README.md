@@ -8,12 +8,15 @@ A separate reception-facing intake project for UAE vehicle registration cards (M
 2. The browser waits for a stable card, automatically captures the front, waits for the card to be flipped, and automatically captures the back.
 3. Reception can also upload the two sides manually as a fallback.
 4. The vision model reads both sides together and extracts the registration and vehicle details into a private reception record.
-3. Reception can move the record through:
+5. The system automatically saves the record to CRM and assigns it to the driver queue.
+6. The driver opens `/driver` and captures the front plate, back, left side, right side, and odometer/fuel cluster.
+7. Gemini matches the exterior plate to the Mulkiya and reads the odometer. A matching plate and readable odometer create the job automatically.
+8. The workflow progress is:
    - **Mulkiya scanned**
    - **Saved to CRM**
    - **With driver for photos**
    - **Job created**
-4. The customer display shows only:
+9. The customer display shows only:
    - Emirate / city
    - Plate logo with plate code and number
    - Vehicle make and model
@@ -45,7 +48,7 @@ For OpenRouter instead, set `VISION_PROVIDER=openrouter`, `VISION_BASE_URL=https
 
 The API key must stay on the server. Card images are held in memory during analysis and are not written to disk by this project. Workflow records are stored in `data/intakes.json` for this prototype; use a private database before production.
 
-Reception access is protected by `RECEPTION_PASSWORD`. The username defaults to `reception`; set `RECEPTION_USER` if needed. The customer status endpoint remains public so customers can view their process screen without reception credentials.
+Reception access is protected by `RECEPTION_PASSWORD`. The username defaults to `reception`; set `RECEPTION_USER` if needed. Driver access uses `DRIVER_USER` / `DRIVER_PASSWORD` and defaults to `driver` / `1234` until changed. The customer status endpoint remains public so customers can view their process screen without reception credentials.
 
 ## Public deployment
 

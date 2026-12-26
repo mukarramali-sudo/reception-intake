@@ -8,6 +8,10 @@ services:
     envVars:
       - key: RECEPTION_PASSWORD
         sync: false
+      - key: DRIVER_PASSWORD
+        sync: false
+      - key: DRIVER_USER
+        value: driver
       - key: GEMINI_API_KEY
         sync: false
       - key: VISION_PROVIDER

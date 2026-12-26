@@ -5,7 +5,7 @@ const USE_GEMINI = VISION_PROVIDER === 'gemini' || Boolean(GEMINI_API_KEY);
 const VISION_BASE_URL = (process.env.VISION_BASE_URL
   || (USE_GEMINI ? 'https://generativelanguage.googleapis.com/v1beta/openai' : 'https://api.openai.com/v1')
 ).replace(/\/+$/, '');
-const VISION_MODEL = process.env.VISION_MODEL || (USE_GEMINI ? 'gemini-2.5-flash' : 'gpt-4o-mini');
+const VISION_MODEL = process.env.VISION_MODEL || (USE_GEMINI ? 'gemini-3.5-flash-lite' : 'gpt-4o-mini');
 
 const SYSTEM_PROMPT = `
 You extract structured data from UAE vehicle registration cards called a Mulkiya.
@@ -99,6 +99,10 @@ function objectOrEmpty(value) {
   return value && typeof value === 'object' ? value : {};
 }
 
+function normalizePlate(value) {
+  return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
 function parseJsonContent(content) {
   if (content && typeof content === 'object' && !Array.isArray(content)) return content;
   const text = Array.isArray(content)
@@ -121,7 +125,11 @@ function parseJsonContent(content) {
   }
 }
 
-async function callGemini(dataUrls, prompt, maxTokens) {
+function defaultImageLabel(index) {
+  return `MULKIYA ${index === 0 ? 'FRONT' : 'BACK'} IMAGE`;
+}
+
+async function callGemini(dataUrls, prompt, maxTokens, labels = []) {
   const response = await fetch(
     'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
     {
@@ -142,7 +150,7 @@ async function callGemini(dataUrls, prompt, maxTokens) {
             content: [
               { type: 'text', text: prompt },
               ...dataUrls.flatMap((dataUrl, index) => [
-                { type: 'text', text: `MULKIYA ${index === 0 ? 'FRONT' : 'BACK'} IMAGE` },
+                { type: 'text', text: labels[index] || defaultImageLabel(index) },
                 { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } },
               ]),
             ],
@@ -173,14 +181,14 @@ async function callGemini(dataUrls, prompt, maxTokens) {
   return objectOrEmpty(parsed);
 }
 
-async function callVision(dataUrls, prompt = MULKIYA_PROMPT, maxTokens = 3000) {
+async function callVision(dataUrls, prompt = MULKIYA_PROMPT, maxTokens = 3000, labels = []) {
   if (USE_GEMINI) {
     if (!GEMINI_API_KEY) {
       const error = new Error('GEMINI_API_KEY is not configured.');
       error.status = 503;
       throw error;
     }
-    return callGemini(dataUrls, prompt, maxTokens);
+    return callGemini(dataUrls, prompt, maxTokens, labels);
   }
   if (!VISION_API_KEY) {
     const error = new Error('VISION_API_KEY is not configured.');
@@ -205,8 +213,8 @@ async function callVision(dataUrls, prompt = MULKIYA_PROMPT, maxTokens = 3000) {
           role: 'user',
           content: [
              { type: 'text', text: prompt },
-            ...dataUrls.flatMap((dataUrl, index) => [
-              { type: 'text', text: `MULKIYA ${index === 0 ? 'FRONT' : 'BACK'} IMAGE` },
+             ...dataUrls.flatMap((dataUrl, index) => [
+              { type: 'text', text: labels[index] || defaultImageLabel(index) },
               { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } },
             ]),
           ],
@@ -309,4 +317,93 @@ async function verifyMulkia(dataUrl, expectedSide = 'front') {
   };
 }
 
-module.exports = { extractMulkia, verifyMulkia };
+const DRIVER_INSPECTION_PROMPT = (details) => {
+  const plate = objectOrEmpty(details?.plate);
+  const vehicle = objectOrEmpty(details?.vehicle);
+  return `
+You are the final vehicle inspection AI for a UAE workshop.
+The registered Mulkiya details are:
+- plate number: ${plate.number || 'unknown'}
+- plate code: ${plate.code || 'unknown'}
+- emirate: ${plate.emirate || 'unknown'}
+- make/model/year: ${[vehicle.make, vehicle.model, vehicle.year].filter(Boolean).join(' ') || 'unknown'}
+
+Analyze the five labeled vehicle photos. Return exactly this JSON:
+{
+  "carPlate": string|null,
+  "carPlateNumber": string|null,
+  "carPlateCode": string|null,
+  "plateMatch": boolean,
+  "plateConfidence": number|null,
+  "odometerKm": number|null,
+  "fuelLevel": string|null,
+  "warningLights": string[],
+  "exteriorCondition": string,
+  "confidence": number|null,
+  "rawText": string
+}
+
+Rules:
+- Use the FRONT exterior image to read the vehicle plate. Normalize away spaces,
+  hyphens, and punctuation when comparing it with the registered Mulkiya plate.
+- plateMatch is true only when the visible vehicle plate number and code match
+  the registered Mulkiya. If the plate is hidden, blurred, or different, use false.
+- Read odometerKm only from the ODOMETER image. Return a number with no commas
+  when it is clearly visible; use null when it cannot be read.
+- Use the other four images to describe exteriorCondition and warningLights.
+- Do not invent values. Return only JSON, with no markdown or commentary.
+`;
+};
+
+async function inspectVehicle(details, imageDataUrls) {
+  const dataUrls = imageDataUrls.filter(Boolean);
+  if (dataUrls.length !== 5) {
+    const error = new Error('Five driver photos are required: front, back, left, right, and odometer.');
+    error.status = 400;
+    throw error;
+  }
+  const labels = [
+    'FRONT EXTERIOR - VEHICLE PLATE',
+    'BACK EXTERIOR',
+    'LEFT SIDE EXTERIOR',
+    'RIGHT SIDE EXTERIOR',
+    'ODOMETER AND FUEL CLUSTER',
+  ];
+  const raw = await callVision(
+    dataUrls,
+    DRIVER_INSPECTION_PROMPT(details),
+    1800,
+    labels,
+  );
+  const warnings = Array.isArray(raw.warningLights)
+    ? raw.warningLights.filter((item) => typeof item === 'string').map((item) => item.trim()).filter(Boolean)
+    : [];
+  const expectedNumber = normalizePlate(details?.plate?.number);
+  const observedPlate = normalizePlate(raw.carPlateNumber || raw.carPlate);
+  const observedNumber = normalizePlate(raw.carPlateNumber)
+    || (observedPlate.match(/\d+/)?.[0] || '');
+  const expectedCode = normalizePlate(details?.plate?.code);
+  const observedCode = normalizePlate(raw.carPlateCode);
+  const numberMatches = Boolean(observedNumber)
+    && (!expectedNumber || expectedNumber === observedNumber);
+  const codeMatches = !expectedCode || !observedCode || expectedCode === observedCode;
+  const odometer = raw.odometerKm === null || raw.odometerKm === undefined
+    ? null
+    : String(raw.odometerKm).replace(/[^\d]/g, '') || null;
+  return {
+    carPlate: raw.carPlate || null,
+    carPlateNumber: raw.carPlateNumber || null,
+    carPlateCode: raw.carPlateCode || null,
+    plateMatch: raw.plateMatch === true && numberMatches && codeMatches,
+    plateConfidence: typeof raw.plateConfidence === 'number' ? raw.plateConfidence : null,
+    odometerKm: odometer,
+    fuelLevel: raw.fuelLevel || null,
+    warningLights: warnings,
+    exteriorCondition: raw.exteriorCondition || 'Not read',
+    confidence: typeof raw.confidence === 'number' ? raw.confidence : null,
+    rawText: typeof raw.rawText === 'string' ? raw.rawText : '',
+    meta: { model: VISION_MODEL, provider: USE_GEMINI ? 'gemini' : VISION_PROVIDER },
+  };
+}
+
+module.exports = { extractMulkia, verifyMulkia, inspectVehicle };
