@@ -18,6 +18,13 @@ const state = {
   cameraLastSteadyAt: 0,
 };
 
+const WORKFLOW_STAGE_LABELS = [
+  'Mulkiya scanned',
+  'Moved to CRM',
+  'Moved to driver for photos',
+  'Job created',
+];
+
 const $ = (selector) => document.querySelector(selector);
 const esc = (value) => String(value ?? '—')
   .replace(/&/g, '&amp;')
@@ -70,12 +77,41 @@ function setBusy(busy, label = 'Read both sides with AI') {
   $('#previewMeta').textContent = busy ? 'AI is reading both sides…' : label;
 }
 
+function renderWorkflowTop(record = state.intake || state.records[0]) {
+  const currentIndex = record?.customer?.stageIndex ?? -1;
+  const topTitle = $('#workflowTopTitle');
+  const topCurrent = $('#workflowTopCurrent');
+  const topSteps = $('#workflowTopSteps');
+  if (!topSteps) return;
+  const currentLabel = currentIndex >= 0
+    ? WORKFLOW_STAGE_LABELS[currentIndex] || 'Processing'
+    : 'Waiting for intake';
+  if (topTitle) topTitle.textContent = record ? `${record.id} · ${currentLabel}` : 'Waiting for intake';
+  if (topCurrent) topCurrent.textContent = currentLabel;
+  topSteps.innerHTML = WORKFLOW_STAGE_LABELS.map((label, index) => {
+    const stepState = !record
+      ? 'upcoming'
+      : index < currentIndex
+        ? 'complete'
+        : index === currentIndex
+          ? 'current'
+          : 'upcoming';
+    return `<div class="workflow-top-step ${stepState}">
+      <span class="workflow-top-node">${stepState === 'complete' ? '✓' : index + 1}</span>
+      <strong>${esc(label)}</strong>
+    </div>`;
+  }).join('');
+}
+
 function renderTopStage(record = state.intake || state.records[0]) {
-  const label = record?.customer?.stages?.[record.customer.stageIndex]?.label || 'Waiting for intake';
+  const label = record
+    ? WORKFLOW_STAGE_LABELS[record.customer.stageIndex] || 'Processing'
+    : 'Waiting for intake';
   const badge = $('#topStageBadge');
   const text = $('#topStageLabel');
   if (text) text.textContent = label;
   if (badge) badge.className = `top-stage ${record?.stage ? `stage-${record.stage}` : ''}`.trim();
+  renderWorkflowTop(record);
 }
 
 function readAsDataUrl(file) {
@@ -504,7 +540,7 @@ function renderProcess(record) {
       ? 'Job created automatically'
       : customer.stage === 'driver'
         ? 'Assigned to driver · waiting for vehicle photos'
-        : customer.stages[customer.stageIndex].label;
+        : WORKFLOW_STAGE_LABELS[customer.stageIndex] || customer.stages[customer.stageIndex].label;
   }
   $('#customerScreenButton').onclick = () => {
     window.open(`/customer.html?id=${encodeURIComponent(record.id)}`, '_blank', 'noopener,noreferrer');
@@ -538,10 +574,8 @@ function renderQueue() {
       <div class="queue-stage-cell">
         <div class="queue-stage-line">
           <span class="queue-stage ${stageClass}">${esc(currentStage.shortLabel)}</span>
-          <strong class="queue-percent">${progress}%</strong>
         </div>
         <div class="queue-progress-track"><span style="width:${progress}%"></span></div>
-        <small class="queue-progress-meta">${customer.stageIndex + 1} of ${stageCount} stages</small>
       </div>
       <span class="queue-auto">${record.stage === 'driver' ? 'Driver assigned' : record.stage === 'job' ? 'Complete' : 'Processing'}</span>
     </div>`;

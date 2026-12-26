@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f7f5">
   <title>Reception Intake</title>
-  <link rel="stylesheet" href="/styles.css?v=workflow-v3">
+  <link rel="stylesheet" href="/styles.css?v=workflow-v4">
 </head>
 <body>
   <div class="app-shell">
@@ -64,6 +64,17 @@
            <button id="newIntakeTop" class="button button-dark">New intake <span>＋</span></button>
          </div>
       </header>
+
+      <section class="workflow-top" aria-live="polite">
+        <div class="workflow-top-head">
+          <div>
+            <p class="eyebrow">LIVE INTAKE PROGRESS</p>
+            <strong id="workflowTopTitle">Waiting for intake</strong>
+          </div>
+          <span id="workflowTopCurrent">Waiting for intake</span>
+        </div>
+        <div id="workflowTopSteps" class="workflow-top-steps"></div>
+      </section>
 
       <section class="stats-grid" aria-label="Intake summary">
         <article class="stat-card">
@@ -220,6 +231,6 @@
       </section>
     </main>
   </div>
-  <script src="/app.js?v=workflow-v3"></script>
+  <script src="/app.js?v=workflow-v4"></script>
 </body>
 </html>
