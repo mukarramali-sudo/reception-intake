@@ -44,7 +44,7 @@ let records = loadRecords();
 async function loadPersistentRecords() {
   if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) return;
   const response = await fetch(
-    `${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?select=id,created_at,record&order=created_at.desc&limit=1000`,
+    `${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?select=id,created_at,record,files&order=created_at.desc&limit=1000`,
     {
       headers: {
         apikey: SUPABASE_SECRET_KEY,
