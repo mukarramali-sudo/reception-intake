@@ -83,9 +83,55 @@ async function ensureSession() {
   return true;
 }
 
-function plateLogo(plate = {}) {
-  return `<div class="plate-logo" aria-label="Plate ${esc(plate.code)} ${esc(plate.number)}">
-    <div class="plate-side">UAE</div>
+const CITY_ARABIC = {
+  'Abu Dhabi': 'أبوظبي',
+  Dubai: 'دبي',
+  Sharjah: 'الشارقة',
+  Ajman: 'عجمان',
+  'Umm Al Quwain': 'أم القيوين',
+  Fujairah: 'الفجيرة',
+  'Ras Al Khaimah': 'رأس الخيمة',
+};
+
+const POWERTRAIN_ARABIC = {
+  petrol: 'بنزين',
+  diesel: 'ديزل',
+  hybrid: 'هجين',
+  ev: 'كهربائي',
+  electric: 'كهربائي',
+};
+
+const BODY_TYPE_ARABIC = {
+  suv: 'دفع رباعي',
+  sedan: 'سيدان',
+  saloon: 'سيدان',
+  pickup: 'بيك أب',
+  truck: 'شاحنة',
+  van: 'فان',
+  coupe: 'كوبيه',
+  convertible: 'قابلة للتحويل',
+  hatchback: 'هاتشباك',
+  wagon: 'ستيشن',
+};
+
+function arabicCity(value) {
+  return CITY_ARABIC[value] || value || 'الإمارات';
+}
+
+function arabicPowertrain(value) {
+  const key = String(value || '').trim().toLowerCase();
+  return POWERTRAIN_ARABIC[key] || value || 'غير مقروء';
+}
+
+function arabicBodyType(value) {
+  const key = String(value || '').trim().toLowerCase();
+  return BODY_TYPE_ARABIC[key] || value || 'غير مقروء';
+}
+
+function plateLogo(plate = {}, city = '') {
+  const location = arabicCity(plate.emirate || plate.city || city);
+  return `<div class="plate-logo" aria-label="Plate ${esc(location)} ${esc(plate.code)} ${esc(plate.number)}">
+    <div class="plate-side" dir="rtl">${esc(location)}</div>
     <div class="plate-content">
       <span class="plate-code">${esc(plate.code || 'CODE')}</span>
       <span class="plate-number">${esc(plate.number || '—')}</span>
@@ -613,8 +659,8 @@ function renderSelectedIntake(record = selectedRecord()) {
     photo: recordPhoto(record, slot),
   }));
   const capturedPhotos = photos.filter(({ photo }) => photo?.available).length;
-  const powertrain = inspection.powertrain || vehicle.powertrain || 'Not read';
-  const bodyType = vehicle.bodyType || 'Not read';
+  const powertrain = arabicPowertrain(inspection.powertrain || vehicle.powertrain);
+  const bodyType = arabicBodyType(vehicle.bodyType);
   const odometer = inspection.odometerKm
     ? `${inspection.odometerKm} km`
     : 'Not read';
@@ -630,9 +676,9 @@ function renderSelectedIntake(record = selectedRecord()) {
 
   $('#selectedIdentity').innerHTML = `
     <div class="selected-vehicle">
-      ${plateLogo(plate)}
+      ${plateLogo(plate, customer.city)}
       <div class="selected-vehicle-copy">
-        <span class="selected-kicker">VEHICLE</span>
+        <span class="selected-kicker">الفئة</span>
         <h3>${esc(customer.vehicle?.label || vehicle.label || 'Vehicle details pending')}</h3>
         <p>${esc(`Owner: ${ownerName} · ${customer.city || 'UAE'}`)}</p>
       </div>
@@ -640,11 +686,11 @@ function renderSelectedIntake(record = selectedRecord()) {
     <div class="selected-identifiers">
       <div class="identity-field">
         ${workflowIcon('card', 16)}
-        <span><small>Plate number</small><strong>${esc(plateText)}</strong></span>
+        <span><small dir="rtl">رقم اللوحة</small><strong>${esc(plateText)}</strong></span>
       </div>
       <div class="identity-field">
         ${workflowIcon('car', 16)}
-        <span><small>Vehicle</small><strong>${esc(customer.vehicle?.label || vehicle.label || 'Vehicle')}</strong></span>
+        <span><small dir="rtl">الفئة</small><strong>${esc(customer.vehicle?.label || vehicle.label || 'Vehicle')}</strong></span>
       </div>
     </div>
   `;
@@ -653,7 +699,7 @@ function renderSelectedIntake(record = selectedRecord()) {
     ['رقم اللوحة', plateText, 'card'],
     ['عداد الكيلومترات', odometer, 'gauge'],
     ['نوع المحرك', powertrain, 'power'],
-    ['نوع المركبة', bodyType, 'car'],
+    ['الفئة', bodyType, 'car'],
     ['اسم العميل', ownerName, 'owner'],
     ['المدينة', customer.city || 'UAE', 'location'],
   ].map(([label, value, icon]) => `
@@ -711,16 +757,6 @@ function renderSelectedIntake(record = selectedRecord()) {
     </div>
   `;
 
-  const jobCreated = record.stage === 'job';
-  $('#selectedJobRequest').innerHTML = `
-    <span class="job-request-icon">${workflowIcon('job', 21)}</span>
-    <span class="job-request-copy">
-      <small>JOB REQUEST</small>
-      <strong>${esc(record.jobNumber || 'Waiting for job creation')}</strong>
-      <em>${jobCreated ? `Created ${formatDate(record.jobCreatedAt)}` : 'Created after vehicle photos are complete'}</em>
-    </span>
-    <b class="${jobCreated ? 'created' : 'pending'}">${jobCreated ? 'Created' : 'Pending'}</b>
-  `;
 }
 
 function setQueueFilter(filter) {
