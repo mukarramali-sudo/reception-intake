@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f7f5">
   <title>Reception Intake</title>
-  <link rel="stylesheet" href="/styles.css?v=workflow-v8">
+  <link rel="stylesheet" href="/styles.css?v=workflow-v10">
 </head>
 <body>
   <div class="app-shell">
@@ -17,6 +17,37 @@
           <small>Royal Swiss Auto Service</small>
         </span>
       </a>
+
+      <aside id="queue" class="panel queue-panel" aria-label="Intake progress">
+        <div class="panel-heading queue-heading">
+          <div>
+            <p class="eyebrow">LIVE INTAKES</p>
+            <h2>Progress &amp; completed</h2>
+            <p id="queueSubheading" class="queue-subheading">Select an intake to open its full details.</p>
+          </div>
+          <button id="refreshButton" class="icon-button" type="button" title="Refresh queue">↻</button>
+        </div>
+        <section class="queue-section">
+          <div class="queue-section-heading">
+            <span class="queue-section-icon progress-icon">◷</span>
+            <strong>In progress</strong>
+            <span id="queuePanelInProgressCount" class="nav-count">0</span>
+          </div>
+          <div id="queueInProgressList" class="queue-list">
+            <div class="queue-empty">No active intakes.</div>
+          </div>
+        </section>
+        <section class="queue-section queue-section-completed">
+          <div class="queue-section-heading">
+            <span class="queue-section-icon completed-icon">✓</span>
+            <strong>Completed</strong>
+            <span id="queuePanelCompletedCount" class="nav-count">0</span>
+          </div>
+          <div id="queueCompletedList" class="queue-list">
+            <div class="queue-empty">No completed jobs yet.</div>
+          </div>
+        </section>
+      </aside>
 
       <div class="sidebar-bottom">
         <div class="privacy-note">
@@ -72,37 +103,6 @@
       </section>
 
       <section id="liveIntake" class="live-intake-layout">
-        <aside id="queue" class="panel queue-panel">
-          <div class="panel-heading queue-heading">
-            <div>
-              <p class="eyebrow">LIVE INTAKES</p>
-              <h2>Progress &amp; completed</h2>
-              <p id="queueSubheading" class="queue-subheading">Select an intake to open its full details.</p>
-            </div>
-            <button id="refreshButton" class="icon-button" type="button" title="Refresh queue">↻</button>
-          </div>
-          <section class="queue-section">
-            <div class="queue-section-heading">
-              <span class="queue-section-icon progress-icon">◷</span>
-              <strong>In progress</strong>
-              <span id="queuePanelInProgressCount" class="nav-count">0</span>
-            </div>
-            <div id="queueInProgressList" class="queue-list">
-              <div class="queue-empty">No active intakes.</div>
-            </div>
-          </section>
-          <section class="queue-section queue-section-completed">
-            <div class="queue-section-heading">
-              <span class="queue-section-icon completed-icon">✓</span>
-              <strong>Completed</strong>
-              <span id="queuePanelCompletedCount" class="nav-count">0</span>
-            </div>
-            <div id="queueCompletedList" class="queue-list">
-              <div class="queue-empty">No completed jobs yet.</div>
-            </div>
-          </section>
-        </aside>
-
         <section id="selectedIntake" class="panel selected-intake-panel" aria-live="polite">
           <div id="selectedIntakeEmpty" class="selected-empty">
             <div class="empty-icon">⌁</div>
@@ -243,6 +243,6 @@
 
     </main>
   </div>
-  <script src="/app.js?v=workflow-v8"></script>
+  <script src="/app.js?v=workflow-v10"></script>
 </body>
 </html>
