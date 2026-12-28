@@ -35,7 +35,9 @@ function render(data) {
   $('#customerLoading').classList.add('hidden');
   $('#customerError').classList.add('hidden');
   $('#customerStatus').classList.remove('hidden');
-  const stageLabel = data.stageLabel || data.stages[data.stageIndex]?.label || 'Processing';
+  const stageLabel = data.stage === 'job'
+    ? 'Complete'
+    : data.stageLabel || data.stages[data.stageIndex]?.label || 'Processing';
   $('#customerStageLabel').textContent = stageLabel;
   $('#customerCard').innerHTML = `
     <div class="customer-card">
@@ -54,7 +56,7 @@ function render(data) {
   $('#customerProgressLabel').textContent = data.needsMulkiya
     ? 'Waiting for card scan'
     : data.stage === 'job'
-    ? 'Job created automatically'
+    ? 'Complete · job created automatically'
     : data.stages[data.stageIndex]?.label || 'Processing';
   $('#customerTimeline').innerHTML = `
     <div class="timeline">
