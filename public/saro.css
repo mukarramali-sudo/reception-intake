@@ -469,6 +469,47 @@ a { color: inherit; }
 /* Saro scale pass: fewer, stronger elements with more visual weight. */
 html { -webkit-font-smoothing: antialiased; }
 body { font-size: 16px; overflow-x: hidden; }
+@keyframes saro-page-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes saro-page-out { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-10px); } }
+body { animation: saro-page-in .55s cubic-bezier(.22, 1, .36, 1) both; }
+body.motion-enabled .motion-reveal {
+  opacity: 0;
+  transform: translateY(34px) scale(.985);
+  animation: none;
+  transition: opacity .7s cubic-bezier(.22, 1, .36, 1), transform .7s cubic-bezier(.22, 1, .36, 1);
+  transition-delay: var(--motion-delay, 0ms);
+  will-change: opacity, transform;
+}
+body.motion-enabled .motion-reveal.motion-visible { opacity: 1; transform: translateY(0) scale(1); }
+body.page-exit { animation: saro-page-out .24s ease both; pointer-events: none; }
+.plate-logo {
+  --plate-accent: #697783;
+  --plate-accent-ink: #fff;
+  display: flex;
+  align-items: stretch;
+  width: 196px;
+  height: 92px;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border: 2px solid #141516;
+  border-top: 5px solid var(--plate-accent);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 10px 22px rgba(17, 17, 18, .13);
+}
+.plate-logo.plate-abu-dhabi { --plate-accent: #c93642; }
+.plate-logo.plate-dubai { --plate-accent: #8d1f45; }
+.plate-logo.plate-sharjah { --plate-accent: #e47b24; }
+.plate-logo.plate-ajman { --plate-accent: #32845b; }
+.plate-logo.plate-umm-al-quwain { --plate-accent: #2d8498; }
+.plate-logo.plate-fujairah { --plate-accent: #7550a4; }
+.plate-logo.plate-ras-al-khaimah { --plate-accent: #b83b38; }
+.plate-side { display: grid; place-items: center; width: 43px; color: var(--plate-accent-ink); background: var(--plate-accent); font-size: 12px; font-weight: 800; letter-spacing: .02em; }
+.plate-content { display: flex; align-items: center; flex: 1; flex-direction: column; justify-content: center; min-width: 0; line-height: 1; }
+.plate-code { color: #69757d; font-size: 14px; font-weight: 800; letter-spacing: .08em; }.plate-number { margin-top: 9px; color: #111112; font-size: 34px; font-weight: 800; letter-spacing: -.05em; }
+.selected-vehicle .plate-logo { width: 218px; height: 104px; }.selected-vehicle .plate-side { width: 47px; font-size: 13px; }.selected-vehicle .plate-code { font-size: 15px; }.selected-vehicle .plate-number { font-size: 40px; }
+.customer-card .plate-logo { width: 160px; height: 91px; }.customer-card .plate-side { width: 38px; font-size: 11px; }.customer-card .plate-code { font-size: 12px; }.customer-card .plate-number { font-size: 31px; }
+.selected-vehicle-copy { min-width: 0; }.selected-owner-line { margin: 7px 0 0 !important; color: var(--saro-ink) !important; font-size: 14px !important; font-weight: 800; }.selected-registration-line { display: block; margin-top: 5px; color: #888; font-size: 11px; }
 .saro-shell { width: min(1500px, 100%); padding: 24px 38px 96px; }
 .top-nav { min-height: 78px; padding: 9px 12px 9px 18px; }
 .site-logo-mark { width: 62px; height: 62px; font-size: 30px; }
@@ -479,6 +520,9 @@ body { font-size: 16px; overflow-x: hidden; }
 .nav-logout { min-height: 38px; padding-inline: 13px; font-size: 12px; }
 .saro-button { min-height: 58px; padding-inline: 28px; font-size: 15px; font-weight: 800; gap: 14px; }
 .saro-button-danger { min-height: 42px; padding-inline: 16px; font-size: 12px; }
+.top-stage.stage-job { color: var(--saro-blue); background: #eaf2ff; }.top-stage.stage-job strong { color: var(--saro-blue); }
+.selected-stage-badge.complete, .selected-stage-badge.job { color: var(--saro-blue); background: #eaf2ff; }
+.queue-stage.complete, .queue-stage.job { color: var(--saro-blue); background: #eaf2ff; }
 .site-logo-mark, .login-brand .brand-mark, .customer-brand .brand-mark { transition: background .2s ease, transform .2s ease, box-shadow .2s ease; }
 .site-logo:hover .site-logo-mark, .login-brand:hover .brand-mark { background: var(--saro-blue); box-shadow: 0 12px 24px rgba(8, 104, 255, .22); transform: rotate(-8deg) scale(1.04); }
 
@@ -545,9 +589,12 @@ body { font-size: 16px; overflow-x: hidden; }
 .workflow-top { padding: 20px 23px; border-radius: 20px; }
 .workflow-top-head strong { font-size: 14px; }
 .workflow-top-current { padding: 8px 11px; font-size: 11px; }
-.workflow-top-steps { margin-top: 19px; }
-.workflow-top-node { width: 24px; height: 24px; }
-.workflow-top-step strong { font-size: 10px; }
+.workflow-top-steps { position: relative; align-items: start; margin-top: 23px; }
+.workflow-top-step { min-width: 0; gap: 9px; }
+.workflow-top-step::before { top: 18px; z-index: -1; height: 3px; }
+.workflow-top-node { position: relative; z-index: 2; display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 auto; }
+.workflow-top-node .workflow-icon { display: block; width: 18px; height: 18px; }
+.workflow-top-step strong { position: relative; z-index: 2; max-width: 125px; margin-top: 1px; padding: 0 4px; font-size: 11px; line-height: 1.15; }
 .selected-identity, .selected-section { padding: 22px; border-radius: 20px; }
 .selected-vehicle-copy h3 { font-size: 22px; }
 .selected-vehicle-copy p { font-size: 11px; }
@@ -557,6 +604,12 @@ body { font-size: 16px; overflow-x: hidden; }
 .photo-gallery { gap: 10px; }.photo-card { padding: 7px; border-radius: 12px; }.photo-card strong { margin-top: 7px; font-size: 11px; }.photo-card small { font-size: 10px; }
 .selected-fact { min-height: 82px; padding: 12px; }.selected-fact-icon { width: 32px; height: 32px; border-radius: 10px; }.selected-fact small { font-size: 9px; }.selected-fact strong { font-size: 11px; }
 .workflow-status-list { gap: 10px; }.workflow-status-row { grid-template-columns: 34px 1fr; min-height: 88px; padding: 12px; border-radius: 12px; }.workflow-status-icon { width: 34px; height: 34px; }.workflow-status-copy strong { font-size: 11px; }.workflow-status-copy small { font-size: 10px; }.workflow-status-row > b { font-size: 9px; }
+.workflow-status-row.complete { color: var(--saro-ink); background: #edf4ff; }
+.workflow-status-row.complete .workflow-status-icon { color: var(--saro-blue); background: #dbe9ff; }
+.workflow-status-row.complete > b { color: var(--saro-blue); }
+.workflow-status-row.current { color: var(--saro-ink); background: #f5f7ff; }
+.workflow-status-row.current .workflow-status-icon { color: var(--saro-blue); background: #e3edff; }
+.workflow-status-row.upcoming { color: #777; background: #f7f7f7; }
 
 .intake-dialog { width: min(980px, calc(100% - 36px)); border-radius: 30px; }
 .scan-modal { padding: 34px; }.scan-modal-heading h2 { font-size: 38px; }.scan-modal-heading p:not(.section-kicker) { font-size: 14px; }
@@ -627,4 +680,19 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   .details-panel { padding: 22px 15px; }.details-panel .section-heading h2 { font-size: 30px; }.details-grid { grid-template-columns: repeat(2, 1fr); }.detail-item { padding: 12px; }.detail-item strong { font-size: 11px; }
   .login-shell { padding: 22px 15px 28px; }.login-brand .brand-mark, .customer-brand .brand-mark { width: 50px; height: 50px; font-size: 21px; }.login-brand strong, .customer-brand strong { font-size: 19px; }.login-card { margin-top: 70px; padding: 27px 21px; border-radius: 24px; }.login-card h1 { font-size: 37px; }.login-intro { font-size: 14px; }.login-field { font-size: 12px; }.login-field input { height: 56px; font-size: 15px; }.login-button { min-height: 58px; font-size: 15px; }
   .customer-shell { padding: 28px 15px 50px; }.customer-status { margin-top: 70px; }.customer-status h1 { font-size: clamp(42px, 12vw, 60px); }.customer-intro { font-size: 15px; }.customer-card { padding: 20px; }.customer-card h2 { font-size: 24px; }.customer-card p { font-size: 12px; }.customer-card .plate-logo { width: 118px; }.customer-card .plate-number { font-size: 29px; }.customer-timeline { padding: 18px; }.timeline-label { font-size: 12px; }
+}
+
+@media (max-width: 700px) {
+  .selected-vehicle { align-items: flex-start; flex-direction: column; }
+  .selected-vehicle .plate-logo { width: 184px; height: 88px; }
+  .selected-vehicle .plate-side { width: 40px; }
+  .selected-vehicle .plate-number { font-size: 34px; }
+  .customer-card .plate-logo { width: 148px; height: 84px; }
+  .customer-card .plate-side { width: 35px; }
+  .customer-card .plate-number { font-size: 30px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body, body.page-exit { animation: none !important; }
+  body.motion-enabled .motion-reveal { opacity: 1 !important; transform: none !important; animation: none !important; transition: none !important; }
 }

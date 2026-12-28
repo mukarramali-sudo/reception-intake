@@ -232,7 +232,9 @@ function renderWorkflowTop(record = state.intake || state.records[0]) {
   const topCurrent = $('#workflowTopCurrent');
   const topSteps = $('#workflowTopSteps');
   if (!topSteps) return;
-  const currentLabel = currentIndex >= 0
+  const currentLabel = record?.stage === 'job'
+    ? 'Complete'
+    : currentIndex >= 0
     ? record?.customer?.stageLabel || WORKFLOW_STAGE_LABELS[currentIndex] || 'Processing'
     : 'Waiting for intake';
   if (topTitle) topTitle.textContent = record ? `${record.id} · ${currentLabel}` : 'Waiting for intake';
@@ -240,6 +242,8 @@ function renderWorkflowTop(record = state.intake || state.records[0]) {
   topSteps.innerHTML = WORKFLOW_STAGE_LABELS.map((label, index) => {
     const stepState = !record
       ? 'upcoming'
+      : record.stage === 'job' && index <= currentIndex
+        ? 'complete'
       : index < currentIndex
         ? 'complete'
         : index === currentIndex
@@ -254,7 +258,9 @@ function renderWorkflowTop(record = state.intake || state.records[0]) {
 
 function renderTopStage(record = state.intake || state.records[0]) {
   const label = record
-    ? record.customer.stageLabel || WORKFLOW_STAGE_LABELS[record.customer.stageIndex] || 'Processing'
+    ? record.stage === 'job'
+      ? 'Complete'
+      : record.customer.stageLabel || WORKFLOW_STAGE_LABELS[record.customer.stageIndex] || 'Processing'
     : 'Waiting for intake';
   const badge = $('#topStageBadge');
   const text = $('#topStageLabel');
@@ -296,9 +302,9 @@ function recordPhoto(record, slot) {
 
 function workflowStatus(record, index) {
   const stageIndex = record?.customer?.stageIndex ?? -1;
+  if (record?.stage === 'job' && index <= stageIndex) return 'Complete';
   if (index < stageIndex) return 'Done';
   if (index > stageIndex) return index === 3 ? 'Pending' : 'Next';
-  if (record?.stage === 'job' && index === 3) return 'Created';
   if (record?.needsMulkiya && index === 0) return 'Waiting';
   if (index === 0) return 'Scanned';
   if (index === 1) return 'Saved';
@@ -730,6 +736,8 @@ function renderSelectedIntake(record = selectedRecord()) {
   const plate = customer.plate || {};
   const stageLabel = record.needsMulkiya
     ? 'Card needed'
+    : record.stage === 'job'
+      ? 'Complete'
     : customer.stageLabel || WORKFLOW_STAGE_LABELS[customer.stageIndex] || 'Processing';
   const photos = PHOTO_SLOTS.map(([slot, label]) => ({
     slot,
@@ -746,13 +754,12 @@ function renderSelectedIntake(record = selectedRecord()) {
   const odometer = inspection.odometerKm
     ? `${inspection.odometerKm} km`
     : 'Not read';
-  const plateText = [plate.code, plate.number].filter(Boolean).join(' · ') || 'Not read';
   const ownerName = owner.name || owner.nameEn || owner.nameAr || 'Owner not read';
 
-  $('#selectedIntakeTitle').textContent = ownerName;
-  $('#selectedIntakeSubtitle').textContent = `${vehicleLabel} · ${record.id}`;
+  $('#selectedIntakeTitle').textContent = vehicleLabel;
+  $('#selectedIntakeSubtitle').textContent = `${record.id} · ${stageLabel}`;
   $('#selectedStageBadge').textContent = stageLabel;
-  $('#selectedStageBadge').className = `selected-stage-badge ${record.stage || ''}`;
+  $('#selectedStageBadge').className = `selected-stage-badge ${record.stage === 'job' ? 'complete' : record.stage || ''}`;
   $('#deleteIntakeButton').onclick = () => deleteSelectedRecord(record.id);
   renderTopStage(record);
 
@@ -762,7 +769,8 @@ function renderSelectedIntake(record = selectedRecord()) {
       <div class="selected-vehicle-copy">
         <span class="selected-kicker">VEHICLE</span>
         <h3>${esc(vehicleLabel)}</h3>
-        <p>${esc(`Owner: ${ownerName} · ${customer.city || 'UAE'}`)}</p>
+        <p class="selected-owner-line">${esc(`Owner: ${ownerName}`)}</p>
+        <small class="selected-registration-line">${esc(`Registered in ${customer.city || 'UAE'}`)}</small>
       </div>
     </div>
     <div class="selected-identifiers">
@@ -774,12 +782,12 @@ function renderSelectedIntake(record = selectedRecord()) {
   `;
 
   $('#selectedFacts').innerHTML = [
-    ['Plate number', plateText, 'card'],
     ['Odometer', odometer, 'gauge'],
     ['Engine type', powertrain, 'power'],
     ['Vehicle type', bodyType, 'car'],
-    ['Customer name', ownerName, 'owner'],
     ['City', customer.city || 'UAE', 'location'],
+    ['Photos', `${capturedPhotos} / ${PHOTO_SLOTS.length}`, 'photo'],
+    ['Stage', stageLabel, 'card'],
   ].map(([label, value, icon]) => `
     <div class="selected-fact">
       <span class="selected-fact-icon">${workflowIcon(icon, 16)}</span>
@@ -821,13 +829,15 @@ function renderSelectedIntake(record = selectedRecord()) {
     <div class="workflow-status-list">
       ${WORKFLOW_STAGE_LABELS.map((label, index) => {
         const customerStage = customer.stages?.[index];
-        const stepState = customerStage?.state || (
-          index < (customer.stageIndex ?? -1) ? 'complete'
+         const stepState = record.stage === 'job' && index <= (customer.stageIndex ?? -1)
+           ? 'complete'
+           : customerStage?.state || (
+           index < (customer.stageIndex ?? -1) ? 'complete'
             : index === (customer.stageIndex ?? -1) ? 'current'
               : 'upcoming'
         );
         return `<div class="workflow-status-row ${stepState}">
-          <span class="workflow-status-icon">${workflowIcon(WORKFLOW_STAGE_ICONS[index], 18)}</span>
+           <span class="workflow-status-icon">${stepState === 'complete' ? workflowIcon('check', 18) : workflowIcon(WORKFLOW_STAGE_ICONS[index], 18)}</span>
           <span class="workflow-status-copy"><strong>${esc(label)}</strong><small>${index === 0 ? 'Registration card read' : index === 1 ? 'Customer record stored' : index === 2 ? `${capturedPhotos} of ${PHOTO_SLOTS.length} vehicle photos` : 'Workshop request'}</small></span>
           <b>${esc(workflowStatus(record, index))}</b>
         </div>`;
@@ -853,8 +863,12 @@ function renderQueue() {
   const queueItem = (record) => {
     const customer = record.customer || record;
     const currentStage = customer.stages?.[customer.stageIndex] || customer.stages?.[0];
-    const stageLabel = record.needsMulkiya ? 'Card needed' : currentStage?.shortLabel || 'Processing';
-    const stageClass = record.needsMulkiya ? 'pending' : record.stage === 'driver' ? 'driver' : record.stage === 'job' ? 'job' : '';
+    const stageLabel = record.needsMulkiya
+      ? 'Card needed'
+      : record.stage === 'job'
+        ? 'Complete'
+        : currentStage?.shortLabel || 'Processing';
+    const stageClass = record.needsMulkiya ? 'pending' : record.stage === 'driver' ? 'driver' : record.stage === 'job' ? 'complete' : '';
     const selected = selectedRecord()?.id === record.id;
     const photos = (record.driverPhotos || []).filter((photo) => photo.available).length;
     const secondary = record.stage === 'job'
