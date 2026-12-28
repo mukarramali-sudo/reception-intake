@@ -947,19 +947,19 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   padding-top: 6px;
 }
 .workflow-top-step::before {
-  top: 9px;
+  top: 1px;
   height: 4px;
 }
 .workflow-top-node {
   background-clip: padding-box;
 }
 .workflow-top-step .workflow-top-node {
-  margin-top: 7px;
+  margin-top: 15px;
 }
 @media (max-width: 700px) {
   .workflow-top-steps { padding-top: 5px; }
-  .workflow-top-step::before { top: 7px; }
-  .workflow-top-step .workflow-top-node { margin-top: 6px; }
+  .workflow-top-step::before { top: 1px; }
+  .workflow-top-step .workflow-top-node { margin-top: 12px; }
 }
 
 .selected-vehicle-copy {
