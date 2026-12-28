@@ -1367,3 +1367,48 @@ h2 { font-size: 21px; }
 .login-button { font-size: 14px; }
 .login-message { font-size: 12px; font-weight: 600; }
 .login-note, .login-footer { font-size: 11px; font-weight: 600; }
+
+/* Make emirate and plate numbers easy to read */
+.plate-logo {
+  width: 104px;
+  height: 60px;
+  border-top-width: 4px;
+  border-radius: 9px;
+}
+.plate-side {
+  width: 31px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: .05em;
+}
+.plate-code {
+  font-size: 10px;
+  font-weight: 900;
+}
+.plate-number {
+  margin-top: 5px;
+  font-size: 25px;
+  font-weight: 900;
+  letter-spacing: -.03em;
+  line-height: 1;
+}
+.selected-vehicle .plate-logo {
+  width: 114px;
+  height: 68px;
+}
+.selected-vehicle .plate-side {
+  width: 35px;
+  font-size: 11px;
+}
+.selected-vehicle .plate-code { font-size: 11px; }
+.selected-vehicle .plate-number { font-size: 29px; }
+.customer-card .plate-logo {
+  width: 124px;
+  height: 73px;
+}
+.customer-card .plate-side {
+  width: 35px;
+  font-size: 11px;
+}
+.customer-card .plate-code { font-size: 12px; }
+.customer-card .plate-number { font-size: 31px; }
