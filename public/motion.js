@@ -36,9 +36,9 @@
   const observer = !reduceMotion && 'IntersectionObserver' in window
     ? new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
-        entry.target.classList.toggle('motion-visible', entry.isIntersecting);
+        if (entry.isIntersecting) entry.target.classList.add('motion-visible');
       });
-    }, { threshold: 0.12, rootMargin: '0px 0px -8% 0px' })
+    }, { threshold: 0.05, rootMargin: '0px 0px -5% 0px' })
     : null;
 
   function registerReveals() {
