@@ -93,12 +93,21 @@ const EMIRATE_PLATES = [
   { key: 'ras-al-khaimah', name: 'Ras Al Khaimah', code: 'RAK', matches: ['ras al khaimah', 'ras-al-khaimah', 'رأس الخيمة'] },
 ];
 
-const POWERTRAIN_ARABIC = {
-  petrol: 'بنزين',
-  diesel: 'ديزل',
-  hybrid: 'هجين',
-  ev: 'كهربائي',
-  electric: 'كهربائي',
+const POWERTRAIN_ENGLISH = {
+  petrol: 'Petrol',
+  gasoline: 'Petrol',
+  diesel: 'Diesel',
+  hybrid: 'Hybrid',
+  ev: 'Electric',
+  electric: 'Electric',
+  unknown: 'Unknown',
+  بنزين: 'Petrol',
+  بترول: 'Petrol',
+  ديزل: 'Diesel',
+  هجين: 'Hybrid',
+  كهربائي: 'Electric',
+  كهربائية: 'Electric',
+  كهرباء: 'Electric',
 };
 
 const BODY_TYPE_ARABIC = {
@@ -126,6 +135,9 @@ const BODY_TYPE_ENGLISH = {
   hatchback: 'Hatchback',
   wagon: 'Station wagon',
   'شحن حامله مركبات': 'Vehicle carrier',
+  'شحن حاملة مركبات': 'Vehicle carrier',
+  'مركبة شحن': 'Truck',
+  'مركبة نقل': 'Truck',
   'سيارة دفع رباعي': 'SUV',
   'دفع رباعي': 'SUV',
   'صالون': 'Sedan',
@@ -133,6 +145,14 @@ const BODY_TYPE_ENGLISH = {
   'بيك اب': 'Pickup',
   'بيك أب': 'Pickup',
   'شاحنة': 'Truck',
+  'حافلة': 'Bus',
+  'باص': 'Bus',
+  'دراجة نارية': 'Motorcycle',
+  'دراجة': 'Motorcycle',
+  'مركبة خفيفة': 'Light vehicle',
+  'مركبة ثقيلة': 'Heavy vehicle',
+  'مقطورة': 'Trailer',
+  'فان': 'Van',
 };
 
 function emiratePlate(value) {
@@ -145,19 +165,16 @@ function emiratePlate(value) {
     };
 }
 
-function arabicPowertrain(value) {
+function englishPowertrain(value) {
   const key = String(value || '').trim().toLowerCase();
-  return POWERTRAIN_ARABIC[key] || value || 'غير مقروء';
-}
-
-function arabicBodyType(value) {
-  const key = String(value || '').trim().toLowerCase();
-  return BODY_TYPE_ARABIC[key] || value || 'غير مقروء';
+  if (POWERTRAIN_ENGLISH[key]) return POWERTRAIN_ENGLISH[key];
+  return /[\u0600-\u06ff]/.test(key) ? 'Not read' : value || 'Not read';
 }
 
 function englishBodyType(value) {
   const key = String(value || '').trim().toLowerCase();
-  return BODY_TYPE_ENGLISH[key] || value || 'Not read';
+  if (BODY_TYPE_ENGLISH[key]) return BODY_TYPE_ENGLISH[key];
+  return /[\u0600-\u06ff]/.test(key) ? 'Not read' : value || 'Not read';
 }
 
 function plateLogo(plate = {}, city = '') {
@@ -691,7 +708,7 @@ function renderSelectedIntake(record = selectedRecord()) {
     photo: recordPhoto(record, slot),
   }));
   const capturedPhotos = photos.filter(({ photo }) => photo?.available).length;
-  const powertrain = arabicPowertrain(inspection.powertrain || vehicle.powertrain);
+  const powertrain = englishPowertrain(inspection.powertrain || vehicle.powertrain);
   const bodyType = englishBodyType(vehicle.bodyType);
   const odometer = inspection.odometerKm
     ? `${inspection.odometerKm} km`
