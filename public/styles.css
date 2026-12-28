@@ -149,8 +149,15 @@ h2 { margin-bottom: 7px; font-size: 19px; letter-spacing: -.035em; }
 .empty-icon { width: 40px; height: 40px; margin-bottom: 13px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); background: var(--soft); font-size: 15px; }
 .empty-state strong { font-size: 13px; }.empty-state p { max-width: 230px; margin: 7px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .customer-vehicle { display: flex; align-items: center; gap: 12px; padding: 15px 0 17px; border-bottom: 1px solid var(--line); }
-.plate-logo { width: 78px; height: 46px; flex: 0 0 auto; display: flex; align-items: stretch; overflow: hidden; border: 1px solid #b8bfc1; border-radius: 6px; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.06); }
-.plate-side { display: grid; place-items: center; width: 21px; background: #e8edf0; color: #435159; font-size: 7px; font-weight: 800; writing-mode: vertical-rl; transform: rotate(180deg); }
+.plate-logo { --plate-accent: #e8edf0; --plate-accent-ink: #435159; width: 78px; height: 46px; flex: 0 0 auto; display: flex; align-items: stretch; overflow: hidden; border: 1px solid #b8bfc1; border-top: 3px solid var(--plate-accent); border-radius: 6px; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.06); }
+.plate-logo.plate-abu-dhabi { --plate-accent: #c93642; --plate-accent-ink: #fff; }
+.plate-logo.plate-dubai { --plate-accent: #8d1f45; --plate-accent-ink: #fff; }
+.plate-logo.plate-sharjah { --plate-accent: #e47b24; --plate-accent-ink: #fff; }
+.plate-logo.plate-ajman { --plate-accent: #32845b; --plate-accent-ink: #fff; }
+.plate-logo.plate-umm-al-quwain { --plate-accent: #2d8498; --plate-accent-ink: #fff; }
+.plate-logo.plate-fujairah { --plate-accent: #7550a4; --plate-accent-ink: #fff; }
+.plate-logo.plate-ras-al-khaimah { --plate-accent: #b83b38; --plate-accent-ink: #fff; }
+.plate-side { display: grid; place-items: center; width: 21px; background: var(--plate-accent); color: var(--plate-accent-ink); font-size: 7px; font-weight: 800; letter-spacing: .02em; }
 .plate-content { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; line-height: 1; }
 .plate-code { color: #68747a; font-size: 8px; font-weight: 800; }.plate-number { margin-top: 4px; font-size: 17px; font-weight: 800; letter-spacing: -.04em; }
 .customer-vehicle strong { display: block; font-size: 14px; }.customer-vehicle small { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; }

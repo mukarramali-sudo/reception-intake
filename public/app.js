@@ -83,15 +83,15 @@ async function ensureSession() {
   return true;
 }
 
-const CITY_ARABIC = {
-  'Abu Dhabi': 'أبوظبي',
-  Dubai: 'دبي',
-  Sharjah: 'الشارقة',
-  Ajman: 'عجمان',
-  'Umm Al Quwain': 'أم القيوين',
-  Fujairah: 'الفجيرة',
-  'Ras Al Khaimah': 'رأس الخيمة',
-};
+const EMIRATE_PLATES = [
+  { key: 'abu-dhabi', name: 'Abu Dhabi', code: 'AD', matches: ['abu dhabi', 'أبوظبي'] },
+  { key: 'dubai', name: 'Dubai', code: 'DUB', matches: ['dubai', 'دبي'] },
+  { key: 'sharjah', name: 'Sharjah', code: 'SHJ', matches: ['sharjah', 'الشارقة'] },
+  { key: 'ajman', name: 'Ajman', code: 'AJM', matches: ['ajman', 'عجمان'] },
+  { key: 'umm-al-quwain', name: 'Umm Al Quwain', code: 'UAQ', matches: ['umm al quwain', 'umm al-quwain', 'أم القيوين'] },
+  { key: 'fujairah', name: 'Fujairah', code: 'FUJ', matches: ['fujairah', 'الفجيرة'] },
+  { key: 'ras-al-khaimah', name: 'Ras Al Khaimah', code: 'RAK', matches: ['ras al khaimah', 'ras-al-khaimah', 'رأس الخيمة'] },
+];
 
 const POWERTRAIN_ARABIC = {
   petrol: 'بنزين',
@@ -114,8 +114,35 @@ const BODY_TYPE_ARABIC = {
   wagon: 'ستيشن',
 };
 
-function arabicCity(value) {
-  return CITY_ARABIC[value] || value || 'الإمارات';
+const BODY_TYPE_ENGLISH = {
+  suv: 'SUV',
+  sedan: 'Sedan',
+  saloon: 'Sedan',
+  pickup: 'Pickup',
+  truck: 'Truck',
+  van: 'Van',
+  coupe: 'Coupe',
+  convertible: 'Convertible',
+  hatchback: 'Hatchback',
+  wagon: 'Station wagon',
+  'شحن حامله مركبات': 'Vehicle carrier',
+  'سيارة دفع رباعي': 'SUV',
+  'دفع رباعي': 'SUV',
+  'صالون': 'Sedan',
+  'سيدان': 'Sedan',
+  'بيك اب': 'Pickup',
+  'بيك أب': 'Pickup',
+  'شاحنة': 'Truck',
+};
+
+function emiratePlate(value) {
+  const normalized = String(value || '').trim().toLowerCase();
+  return EMIRATE_PLATES.find((item) => item.matches.some((match) => normalized.includes(match)))
+    || {
+      key: 'generic',
+      name: value || 'United Arab Emirates',
+      code: normalized ? normalized.replace(/[^a-z0-9]/g, '').slice(0, 3).toUpperCase() : 'UAE',
+    };
 }
 
 function arabicPowertrain(value) {
@@ -128,10 +155,15 @@ function arabicBodyType(value) {
   return BODY_TYPE_ARABIC[key] || value || 'غير مقروء';
 }
 
+function englishBodyType(value) {
+  const key = String(value || '').trim().toLowerCase();
+  return BODY_TYPE_ENGLISH[key] || value || 'Not read';
+}
+
 function plateLogo(plate = {}, city = '') {
-  const location = arabicCity(plate.emirate || plate.city || city);
-  return `<div class="plate-logo" aria-label="Plate ${esc(location)} ${esc(plate.code)} ${esc(plate.number)}">
-    <div class="plate-side" dir="rtl">${esc(location)}</div>
+  const location = emiratePlate(plate.emirate || plate.city || city);
+  return `<div class="plate-logo plate-${location.key}" aria-label="${esc(location.name)} plate ${esc(plate.code)} ${esc(plate.number)}">
+    <div class="plate-side">${esc(location.code)}</div>
     <div class="plate-content">
       <span class="plate-code">${esc(plate.code || 'CODE')}</span>
       <span class="plate-number">${esc(plate.number || '—')}</span>
@@ -660,7 +692,7 @@ function renderSelectedIntake(record = selectedRecord()) {
   }));
   const capturedPhotos = photos.filter(({ photo }) => photo?.available).length;
   const powertrain = arabicPowertrain(inspection.powertrain || vehicle.powertrain);
-  const bodyType = arabicBodyType(vehicle.bodyType);
+  const bodyType = englishBodyType(vehicle.bodyType);
   const odometer = inspection.odometerKm
     ? `${inspection.odometerKm} km`
     : 'Not read';
@@ -678,7 +710,7 @@ function renderSelectedIntake(record = selectedRecord()) {
     <div class="selected-vehicle">
       ${plateLogo(plate, customer.city)}
       <div class="selected-vehicle-copy">
-        <span class="selected-kicker">الفئة</span>
+        <span class="selected-kicker">VEHICLE</span>
         <h3>${esc(customer.vehicle?.label || vehicle.label || 'Vehicle details pending')}</h3>
         <p>${esc(`Owner: ${ownerName} · ${customer.city || 'UAE'}`)}</p>
       </div>
@@ -686,22 +718,22 @@ function renderSelectedIntake(record = selectedRecord()) {
     <div class="selected-identifiers">
       <div class="identity-field">
         ${workflowIcon('card', 16)}
-        <span><small dir="rtl">رقم اللوحة</small><strong>${esc(plateText)}</strong></span>
+        <span><small>Plate number</small><strong>${esc(plateText)}</strong></span>
       </div>
       <div class="identity-field">
         ${workflowIcon('car', 16)}
-        <span><small dir="rtl">الفئة</small><strong>${esc(customer.vehicle?.label || vehicle.label || 'Vehicle')}</strong></span>
+        <span><small>Vehicle type</small><strong>${esc(customer.vehicle?.label || vehicle.label || 'Vehicle')}</strong></span>
       </div>
     </div>
   `;
 
   $('#selectedFacts').innerHTML = [
-    ['رقم اللوحة', plateText, 'card'],
-    ['عداد الكيلومترات', odometer, 'gauge'],
-    ['نوع المحرك', powertrain, 'power'],
-    ['الفئة', bodyType, 'car'],
-    ['اسم العميل', ownerName, 'owner'],
-    ['المدينة', customer.city || 'UAE', 'location'],
+    ['Plate number', plateText, 'card'],
+    ['Odometer', odometer, 'gauge'],
+    ['Engine type', powertrain, 'power'],
+    ['Vehicle type', bodyType, 'car'],
+    ['Customer name', ownerName, 'owner'],
+    ['City', customer.city || 'UAE', 'location'],
   ].map(([label, value, icon]) => `
     <div class="selected-fact">
       <span class="selected-fact-icon">${workflowIcon(icon, 16)}</span>

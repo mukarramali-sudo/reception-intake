@@ -8,9 +8,22 @@ const esc = (value) => String(value ?? '—')
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&#039;');
 
-function plateLogo(plate = {}) {
-  return `<div class="plate-logo" aria-label="Plate ${esc(plate.code)} ${esc(plate.number)}">
-    <div class="plate-side">UAE</div>
+const EMIRATE_PLATES = [
+  { key: 'abu-dhabi', name: 'Abu Dhabi', code: 'AD', matches: ['abu dhabi', 'أبوظبي'] },
+  { key: 'dubai', name: 'Dubai', code: 'DUB', matches: ['dubai', 'دبي'] },
+  { key: 'sharjah', name: 'Sharjah', code: 'SHJ', matches: ['sharjah', 'الشارقة'] },
+  { key: 'ajman', name: 'Ajman', code: 'AJM', matches: ['ajman', 'عجمان'] },
+  { key: 'umm-al-quwain', name: 'Umm Al Quwain', code: 'UAQ', matches: ['umm al quwain', 'umm al-quwain', 'أم القيوين'] },
+  { key: 'fujairah', name: 'Fujairah', code: 'FUJ', matches: ['fujairah', 'الفجيرة'] },
+  { key: 'ras-al-khaimah', name: 'Ras Al Khaimah', code: 'RAK', matches: ['ras al khaimah', 'ras-al-khaimah', 'رأس الخيمة'] },
+];
+
+function plateLogo(plate = {}, city = '') {
+  const value = String(plate.emirate || plate.city || city || '').trim().toLowerCase();
+  const emirate = EMIRATE_PLATES.find((item) => item.matches.some((match) => value.includes(match)))
+    || { key: 'generic', name: city || 'United Arab Emirates', code: value ? value.replace(/[^a-z0-9]/g, '').slice(0, 3).toUpperCase() : 'UAE' };
+  return `<div class="plate-logo plate-${emirate.key}" aria-label="${esc(emirate.name)} plate ${esc(plate.code)} ${esc(plate.number)}">
+    <div class="plate-side">${esc(emirate.code)}</div>
     <div class="plate-content">
       <span class="plate-code">${esc(plate.code || 'CODE')}</span>
       <span class="plate-number">${esc(plate.number || '—')}</span>
@@ -27,7 +40,7 @@ function render(data) {
   $('#customerCard').innerHTML = `
     <div class="customer-card">
       <div class="customer-card-top">
-        ${plateLogo(data.plate)}
+        ${plateLogo(data.plate, data.city)}
         <div>
           <h2>${esc(data.vehicle.label)}</h2>
           <p>Vehicle received at the reception desk</p>
