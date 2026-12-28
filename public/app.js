@@ -750,7 +750,7 @@ function renderSelectedIntake(record = selectedRecord()) {
   const ownerName = owner.name || owner.nameEn || owner.nameAr || 'Owner not read';
 
   $('#selectedIntakeTitle').textContent = ownerName;
-  $('#selectedIntakeSubtitle').textContent = `${plateText} · ${vehicleLabel} · ${record.id}`;
+  $('#selectedIntakeSubtitle').textContent = `${vehicleLabel} · ${record.id}`;
   $('#selectedStageBadge').textContent = stageLabel;
   $('#selectedStageBadge').className = `selected-stage-badge ${record.stage || ''}`;
   $('#deleteIntakeButton').onclick = () => deleteSelectedRecord(record.id);
@@ -766,10 +766,6 @@ function renderSelectedIntake(record = selectedRecord()) {
       </div>
     </div>
     <div class="selected-identifiers">
-      <div class="identity-field">
-        ${workflowIcon('card', 16)}
-        <span><small>Plate number</small><strong>${esc(plateText)}</strong></span>
-      </div>
       <div class="identity-field">
         ${workflowIcon('car', 16)}
         <span><small>Vehicle type</small><strong>${esc(bodyType)}</strong></span>

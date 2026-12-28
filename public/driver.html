@@ -7,9 +7,9 @@
   <title>Driver inspection · Reception Intake</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
   <style>
-    :root { color-scheme: dark; font-family: Manrope, ui-sans-serif, system-ui, sans-serif; background: #090d12; color: #f8fafc; }
+    :root { color-scheme: dark; font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif; background: #081225; color: #f8fafc; }
     * { box-sizing: border-box; }
     body { margin: 0; min-width: 320px; background: #090d12; }
     button, input { font: inherit; }
@@ -55,10 +55,28 @@
      .driver-ready strong { font-size: 16px; font-weight: 800; }
      .driver-ready p { font-size: 13px; font-weight: 600; }
      .driver-ready button, .driver-file, .driver-retake { font-size: 13px; font-weight: 800; }
-     .driver-camera-header strong { font-size: 16px; font-weight: 800; }
-     .driver-camera-header small, .driver-progress { font-size: 12px; font-weight: 600; }
-     .driver-step { font-size: 10px; font-weight: 800; }
-     @media (prefers-reduced-motion: reduce) {
+      .driver-camera-header strong { font-size: 16px; font-weight: 800; }
+      .driver-camera-header small, .driver-progress { font-size: 12px; font-weight: 600; }
+      .driver-step { font-size: 10px; font-weight: 800; }
+      .driver-topbar { border-bottom-color: #243653; background: linear-gradient(135deg, #101f3b, #111b31); }
+      .driver-wrap { color: #f3f7ff; }
+      .driver-intro { color: #9eafc8; }
+      .driver-ready { border-color: #2a4164; background: linear-gradient(145deg, #101e38, #0d172b); }
+      .driver-ready strong { color: #fff; }
+      .driver-ready p { color: #9eafc8; }
+      .driver-ready button { background: linear-gradient(135deg, #5368f4, #7657e8); box-shadow: 0 10px 25px #5368f455; }
+      .driver-camera { background: #050d1b; }
+      .driver-controls { border-top-color: #243653; background: #081225; }
+      .driver-step { border-color: #344a6b; color: #9eafc8; }
+      .driver-step.current { border-color: #6a78ff; color: #fff; background: #5368f422; }
+      .driver-step.done { border-color: #14b8a6; color: #75e4d6; background: #0a3638; }
+      .driver-file, .driver-retake { color: #d7e2f2; background: #172845; }
+      .driver-shutter { background: #14b8a6; box-shadow: 0 0 22px #14b8a688; }
+      .driver-shutter:hover:not(:disabled) { box-shadow: 0 0 30px #14b8a6aa; }
+      .driver-progress { color: #b9c8dc; }
+      .driver-progress strong { color: #75e4d6; }
+      .driver-guide-label { border-color: #8e9cff99; color: #f1f3ff; background: #5368f4cc; }
+      @media (prefers-reduced-motion: reduce) {
        *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
      }
   </style>
