@@ -238,7 +238,10 @@ function renderWorkflowTop(record = state.intake || state.records[0]) {
     ? record?.customer?.stageLabel || WORKFLOW_STAGE_LABELS[currentIndex] || 'Processing'
     : 'Waiting for intake';
   if (topTitle) topTitle.textContent = record ? `${record.id} · ${currentLabel}` : 'Waiting for intake';
-  if (topCurrent) topCurrent.textContent = currentLabel;
+  if (topCurrent) {
+    topCurrent.textContent = currentLabel;
+    topCurrent.className = `workflow-top-current ${record?.stage === 'job' ? 'complete' : ''}`.trim();
+  }
   topSteps.innerHTML = WORKFLOW_STAGE_LABELS.map((label, index) => {
     const stepState = !record
       ? 'upcoming'
