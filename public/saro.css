@@ -701,3 +701,166 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   body, body.page-exit { animation: none !important; }
   body.motion-enabled .motion-reveal { opacity: 1 !important; transform: none !important; animation: none !important; transition: none !important; }
 }
+
+/* Selected intake: keep the vehicle readout above the tracker and make every
+   progress mark legible without stacking the stage icon under the check. */
+.selected-intake-content {
+  grid-template-columns: minmax(0, 1fr) minmax(230px, .52fr);
+}
+.selected-intake-content > #selectedIdentity { grid-column: 1 / -1; }
+.selected-intake-content > #selectedFacts { grid-column: 1 / -1; }
+.selected-intake-content > .workflow-top { grid-column: 1 / -1; }
+.selected-identity { padding: 24px; }
+.selected-vehicle { gap: 20px; }
+.selected-vehicle-copy h3 { font-size: 27px; font-weight: 800; }
+.selected-owner-line { font-size: 16px !important; line-height: 1.25; }
+.selected-registration-line { font-size: 13px; }
+.selected-identifiers { margin-top: 20px; }
+.identity-field { padding: 15px; border-radius: 12px; }
+.identity-field small { font-size: 11px; font-weight: 700; }
+.identity-field strong { font-size: 16px; font-weight: 800; }
+
+.selected-vehicle .plate-logo {
+  width: 180px;
+  height: 84px;
+  border-radius: 11px;
+  border-top-width: 4px;
+}
+.selected-vehicle .plate-side { width: 37px; font-size: 11px; }
+.selected-vehicle .plate-code { font-size: 12px; }
+.selected-vehicle .plate-number {
+  margin-top: 6px;
+  font-family: Arial, sans-serif;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: .015em;
+}
+
+.selected-facts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  border-radius: 18px;
+  background: #e9e9e9;
+}
+.selected-fact {
+  min-height: 96px;
+  padding: 17px;
+  background: #fff;
+}
+.selected-fact-icon { width: 36px; height: 36px; border-radius: 11px; }
+.selected-fact small {
+  color: #777;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .02em;
+}
+.selected-fact strong {
+  margin-top: 5px;
+  color: var(--saro-ink);
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.workflow-top {
+  padding: 24px 26px;
+  border-radius: 22px;
+}
+.workflow-top-head strong { font-size: 16px; font-weight: 800; }
+.workflow-top-current { padding: 9px 13px; font-size: 12px; }
+.workflow-top-steps { margin-top: 27px; }
+.workflow-top-step { gap: 11px; }
+.workflow-top-step::before {
+  top: 23px;
+  height: 4px;
+}
+.workflow-top-node {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-width: 3px;
+  flex: 0 0 auto;
+}
+.workflow-stage-glyph {
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+.workflow-top-node .workflow-stage-glyph .workflow-icon {
+  width: 21px;
+  height: 21px;
+}
+.workflow-top-step.upcoming .workflow-stage-glyph { color: #999; }
+.workflow-top-step.current .workflow-stage-glyph { color: #fff; }
+.workflow-check-badge {
+  position: absolute;
+  right: -7px;
+  bottom: -6px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border: 3px solid var(--saro-ink);
+  border-radius: 50%;
+  color: var(--saro-blue);
+  background: #fff;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .2);
+}
+.workflow-check-badge .workflow-icon { width: 12px; height: 12px; }
+.workflow-top-step strong {
+  max-width: 150px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.workflow-status-row { min-height: 108px; padding: 17px; }
+.workflow-status-icon {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+.workflow-status-icon .workflow-stage-glyph .workflow-icon { width: 20px; height: 20px; }
+.workflow-status-row.complete .workflow-status-icon,
+.workflow-status-row.current .workflow-status-icon { color: var(--saro-blue); }
+.workflow-status-row.complete .workflow-check-badge {
+  right: -6px;
+  bottom: -6px;
+  border-color: #edf4ff;
+  width: 19px;
+  height: 19px;
+}
+.workflow-status-copy strong { font-size: 16px; font-weight: 800; }
+.workflow-status-copy small { font-size: 12px; }
+.workflow-status-row > b { font-size: 13px; font-weight: 800; }
+
+@media (max-width: 700px) {
+  .selected-intake-content { grid-template-columns: 1fr; }
+  .selected-identity { padding: 18px; }
+  .selected-vehicle { gap: 15px; }
+  .selected-vehicle .plate-logo { width: 174px; height: 81px; }
+  .selected-vehicle .plate-side { width: 36px; }
+  .selected-vehicle .plate-number { font-size: 29px; }
+  .selected-vehicle-copy h3 { font-size: 24px; }
+  .selected-owner-line { font-size: 14px !important; }
+  .selected-registration-line { font-size: 11px; }
+  .selected-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .selected-fact { min-height: 88px; padding: 13px; }
+  .selected-fact small { font-size: 10px; }
+  .selected-fact strong { font-size: 14px; }
+  .workflow-top { padding: 19px 16px; }
+  .workflow-top-head strong { font-size: 13px; }
+  .workflow-top-current { padding: 8px 10px; font-size: 10px; }
+  .workflow-top-node { width: 38px; height: 38px; }
+  .workflow-top-step::before { top: 19px; }
+  .workflow-top-node .workflow-stage-glyph .workflow-icon { width: 17px; height: 17px; }
+  .workflow-top-step strong { max-width: 82px; font-size: 10px; }
+  .workflow-check-badge { right: -6px; bottom: -5px; width: 18px; height: 18px; border-width: 2px; }
+  .workflow-status-row { min-height: 98px; padding: 14px; }
+  .workflow-status-copy strong { font-size: 14px; }
+  .workflow-status-copy small { font-size: 11px; }
+  .workflow-status-row > b { font-size: 12px; }
+}

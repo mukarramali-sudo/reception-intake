@@ -215,6 +215,20 @@ function plateLogo(plate = {}, city = '') {
   </div>`;
 }
 
+function workflowStepNode(stage, state, size = 18) {
+  return `<span class="workflow-top-node">
+    <span class="workflow-stage-glyph">${workflowIcon(stage, size)}</span>
+    ${state === 'complete' ? `<span class="workflow-check-badge">${workflowIcon('check', 11)}</span>` : ''}
+  </span>`;
+}
+
+function workflowStatusIcon(stage, state, size = 18) {
+  return `<span class="workflow-status-icon">
+    <span class="workflow-stage-glyph">${workflowIcon(stage, size)}</span>
+    ${state === 'complete' ? `<span class="workflow-check-badge">${workflowIcon('check', 10)}</span>` : ''}
+  </span>`;
+}
+
 function setMessage(text, type = '') {
   const element = $('#scanMessage');
   element.textContent = text;
@@ -253,7 +267,7 @@ function renderWorkflowTop(record = state.intake || state.records[0]) {
           ? 'current'
           : 'upcoming';
     return `<div class="workflow-top-step ${stepState}">
-      <span class="workflow-top-node">${stepState === 'complete' ? workflowIcon('check', 13) : workflowIcon(WORKFLOW_STAGE_ICONS[index], 13)}</span>
+      ${workflowStepNode(WORKFLOW_STAGE_ICONS[index], stepState, 18)}
       <strong>${esc(label)}</strong>
     </div>`;
   }).join('');
@@ -840,7 +854,7 @@ function renderSelectedIntake(record = selectedRecord()) {
               : 'upcoming'
         );
         return `<div class="workflow-status-row ${stepState}">
-           <span class="workflow-status-icon">${stepState === 'complete' ? workflowIcon('check', 18) : workflowIcon(WORKFLOW_STAGE_ICONS[index], 18)}</span>
+            ${workflowStatusIcon(WORKFLOW_STAGE_ICONS[index], stepState, 18)}
           <span class="workflow-status-copy"><strong>${esc(label)}</strong><small>${index === 0 ? 'Registration card read' : index === 1 ? 'Customer record stored' : index === 2 ? `${capturedPhotos} of ${PHOTO_SLOTS.length} vehicle photos` : 'Workshop request'}</small></span>
           <b>${esc(workflowStatus(record, index))}</b>
         </div>`;

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/saro.css?v=saro-v4">
+  <link rel="stylesheet" href="/saro.css?v=saro-v5">
 </head>
 <body class="saro-app">
   <div class="saro-shell">
@@ -144,6 +144,8 @@
                   <button id="deleteIntakeButton" class="saro-button saro-button-danger" type="button"><span class="saro-button-label-roll"><span>Delete intake</span><span>Delete intake</span></span></button>
                 </div>
               </div>
+              <div id="selectedIdentity" class="selected-identity"></div>
+              <div id="selectedFacts" class="selected-facts"></div>
               <section class="workflow-top" aria-label="Selected intake progress">
                 <div class="workflow-top-head">
                   <div><p class="section-kicker">LIVE INTAKE PROGRESS</p><strong id="workflowTopTitle">Waiting for intake</strong></div>
@@ -151,9 +153,7 @@
                 </div>
                 <div id="workflowTopSteps" class="workflow-top-steps"></div>
               </section>
-              <div id="selectedIdentity" class="selected-identity"></div>
               <section id="selectedPhotos" class="selected-section"></section>
-              <div id="selectedFacts" class="selected-facts"></div>
               <section id="selectedWorkflow" class="selected-section selected-workflow"></section>
             </div>
           </section>
@@ -238,6 +238,6 @@
     </footer>
   </div>
   <script src="/motion.js?v=saro-motion-v2"></script>
-  <script src="/app.js?v=workflow-v17"></script>
+  <script src="/app.js?v=workflow-v18"></script>
 </body>
 </html>
