@@ -168,13 +168,40 @@ function emiratePlate(value) {
 function englishPowertrain(value) {
   const key = String(value || '').trim().toLowerCase();
   if (POWERTRAIN_ENGLISH[key]) return POWERTRAIN_ENGLISH[key];
+  if (/(بنزين|بترول|petrol|gasoline)/i.test(key)) return 'Petrol';
+  if (/(ديزل|diesel)/i.test(key)) return 'Diesel';
+  if (/(هجين|hybrid)/i.test(key)) return 'Hybrid';
+  if (/(كهرب|electric)/i.test(key) || /^(ev|bev)$/i.test(key)) return 'Electric';
   return /[\u0600-\u06ff]/.test(key) ? 'Not read' : value || 'Not read';
 }
 
 function englishBodyType(value) {
   const key = String(value || '').trim().toLowerCase();
   if (BODY_TYPE_ENGLISH[key]) return BODY_TYPE_ENGLISH[key];
+  if (/(شحن|حامل[ةه]?|ناقلة).*(مركب|سيار)|مركب.*(شحن|نقل)/.test(key)) return 'Vehicle carrier';
+  if (/(دفع.*رباعي|رباعي.*الدفع|4\s*wd|4x4|suv)/i.test(key)) return 'SUV';
+  if (/(بيك\s*اب|بيكاب|pickup)/i.test(key)) return 'Pickup';
+  if (/(شاحن|نقل ثقيل|truck)/i.test(key)) return 'Truck';
+  if (/(صالون|سيدان|sedan|saloon)/i.test(key)) return 'Sedan';
+  if (/(كوبيه|coupe)/i.test(key)) return 'Coupe';
+  if (/(قابلة.*تحويل|convertible)/i.test(key)) return 'Convertible';
+  if (/(هاتشباك|hatchback)/i.test(key)) return 'Hatchback';
+  if (/(ستيشن|wagon|station)/i.test(key)) return 'Station wagon';
+  if (/(حافل|باص|bus)/i.test(key)) return 'Bus';
+  if (/(دراج|motorcycle|motorbike)/i.test(key)) return 'Motorcycle';
+  if (/(مقطورة|trailer)/i.test(key)) return 'Trailer';
+  if (/(فان|van)/i.test(key)) return 'Van';
+  if (/مركبة\s*خفيفة/.test(key)) return 'Light vehicle';
+  if (/مركبة\s*ثقيلة/.test(key)) return 'Heavy vehicle';
   return /[\u0600-\u06ff]/.test(key) ? 'Not read' : value || 'Not read';
+}
+
+function englishVehicleLabel(value, fallback = 'Vehicle details pending') {
+  const text = String(value || '').trim();
+  if (!text) return fallback;
+  const translated = englishBodyType(text);
+  if (translated !== 'Not read') return translated;
+  return /[\u0600-\u06ff]/.test(text) ? fallback : text;
 }
 
 function plateLogo(plate = {}, city = '') {
@@ -647,6 +674,8 @@ function renderDetails() {
     ['Model', vehicle.model, false],
     ['Year', vehicle.year, false],
     ['Colour', vehicle.color, false],
+    ['Engine type', englishPowertrain(vehicle.powertrain), false],
+    ['Vehicle type', englishBodyType(vehicle.bodyType), false],
     ['Owner name', owner.nameEn || owner.nameAr, true],
     ['VIN / chassis', vehicle.vin || vehicle.chassisNo, true],
     ['Traffic file', owner.trafficFileNo, true],
@@ -710,6 +739,10 @@ function renderSelectedIntake(record = selectedRecord()) {
   const capturedPhotos = photos.filter(({ photo }) => photo?.available).length;
   const powertrain = englishPowertrain(inspection.powertrain || vehicle.powertrain);
   const bodyType = englishBodyType(vehicle.bodyType);
+  const vehicleLabel = englishVehicleLabel(
+    customer.vehicle?.label || vehicle.label,
+    bodyType !== 'Not read' ? bodyType : 'Vehicle details pending',
+  );
   const odometer = inspection.odometerKm
     ? `${inspection.odometerKm} km`
     : 'Not read';
@@ -717,7 +750,7 @@ function renderSelectedIntake(record = selectedRecord()) {
   const ownerName = owner.name || owner.nameEn || owner.nameAr || 'Owner not read';
 
   $('#selectedIntakeTitle').textContent = ownerName;
-  $('#selectedIntakeSubtitle').textContent = `${plateText} · ${customer.vehicle?.label || vehicle.label || 'Vehicle details'} · ${record.id}`;
+  $('#selectedIntakeSubtitle').textContent = `${plateText} · ${vehicleLabel} · ${record.id}`;
   $('#selectedStageBadge').textContent = stageLabel;
   $('#selectedStageBadge').className = `selected-stage-badge ${record.stage || ''}`;
   $('#deleteIntakeButton').onclick = () => deleteSelectedRecord(record.id);
@@ -728,7 +761,7 @@ function renderSelectedIntake(record = selectedRecord()) {
       ${plateLogo(plate, customer.city)}
       <div class="selected-vehicle-copy">
         <span class="selected-kicker">VEHICLE</span>
-        <h3>${esc(customer.vehicle?.label || vehicle.label || 'Vehicle details pending')}</h3>
+        <h3>${esc(vehicleLabel)}</h3>
         <p>${esc(`Owner: ${ownerName} · ${customer.city || 'UAE'}`)}</p>
       </div>
     </div>
@@ -739,7 +772,7 @@ function renderSelectedIntake(record = selectedRecord()) {
       </div>
       <div class="identity-field">
         ${workflowIcon('car', 16)}
-        <span><small>Vehicle type</small><strong>${esc(customer.vehicle?.label || vehicle.label || 'Vehicle')}</strong></span>
+        <span><small>Vehicle type</small><strong>${esc(bodyType)}</strong></span>
       </div>
     </div>
   `;
@@ -754,7 +787,7 @@ function renderSelectedIntake(record = selectedRecord()) {
   ].map(([label, value, icon]) => `
     <div class="selected-fact">
       <span class="selected-fact-icon">${workflowIcon(icon, 16)}</span>
-      <span><small dir="rtl">${esc(label)}</small><strong>${esc(valueOr(value))}</strong></span>
+       <span><small>${esc(label)}</small><strong>${esc(valueOr(value))}</strong></span>
     </div>
   `).join('');
 
@@ -763,7 +796,7 @@ function renderSelectedIntake(record = selectedRecord()) {
     <div class="selected-section-heading">
       <div>
         <p class="eyebrow">VEHICLE INSPECTION</p>
-        <h3>صور المركبة / Vehicle photos</h3>
+        <h3>Vehicle photos</h3>
       </div>
       <span class="photo-count">${uploadedPhotos.length} / ${PHOTO_SLOTS.length} uploaded</span>
     </div>
@@ -834,7 +867,7 @@ function renderQueue() {
     return `<button type="button" class="queue-record ${selected ? 'active' : ''}" data-record-id="${esc(record.id)}">
       <span class="queue-record-icon">${workflowIcon(WORKFLOW_STAGE_ICONS[customer.stageIndex] || 'card', 19)}</span>
       <span class="queue-record-body">
-        <strong>${esc(customer.vehicle?.label || 'Vehicle details pending')}</strong>
+        <strong>${esc(englishVehicleLabel(customer.vehicle?.label))}</strong>
         <small>${esc(record.id)} · ${esc(customer.plate?.code || '—')} · ${esc(customer.plate?.number || '—')}</small>
         <span class="queue-stage ${stageClass}">${esc(stageLabel)}</span>
         <em>${esc(secondary)}</em>
