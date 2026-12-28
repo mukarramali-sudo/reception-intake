@@ -231,6 +231,14 @@ a { color: inherit; }
 .saro-button:not(.saro-button-danger):hover::before,
 .saro-button:not(.saro-button-danger):focus-visible::before { transform: scale(1.04); }
 .saro-button > span { position: relative; z-index: 2; }
+.saro-button-label-roll { display: block; height: 1.25em; overflow: hidden; line-height: 1.25; }
+.saro-button-label-roll > span { display: block; white-space: nowrap; transition: transform .45s cubic-bezier(.22, 1, .36, 1); }
+.saro-button-label-roll > span:last-child { position: absolute; top: 100%; left: 0; color: #fff; }
+.saro-button:hover .saro-button-label-roll > span:first-child,
+.saro-button:focus-visible .saro-button-label-roll > span:first-child { transform: translateY(-100%); }
+.saro-button:hover .saro-button-label-roll > span:last-child,
+.saro-button:focus-visible .saro-button-label-roll > span:last-child { transform: translateY(-100%); }
+.saro-button::after { display: none; }
 .saro-button::after {
   z-index: 1;
   position: absolute;
