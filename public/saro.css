@@ -202,6 +202,7 @@ a { color: inherit; }
 .hero-actions { display: flex; justify-content: center; gap: 10px; margin-top: 30px; }
 .saro-button {
   position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -216,7 +217,22 @@ a { color: inherit; }
   text-decoration: none;
   transition: transform .2s ease, box-shadow .2s ease, background .2s ease, color .2s ease;
 }
+.saro-button:not(.saro-button-danger)::before {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+  background: var(--saro-blue);
+  transform: scale(0);
+  transform-origin: 50% 100%;
+  transition: transform .45s cubic-bezier(.22, 1, .36, 1);
+}
+.saro-button:not(.saro-button-danger):hover::before,
+.saro-button:not(.saro-button-danger):focus-visible::before { transform: scale(1.04); }
+.saro-button > span { position: relative; z-index: 2; }
 .saro-button::after {
+  z-index: 1;
   position: absolute;
   top: -20%;
   left: 0;
@@ -229,9 +245,9 @@ a { color: inherit; }
 .saro-button:hover::after { animation: saro-shimmer .65s ease both; }
 .saro-button:hover { transform: translateY(-2px); }
 .saro-button-dark { color: #fff; background: var(--saro-ink); box-shadow: 0 11px 23px rgba(17, 17, 18, .15); }
-.saro-button-dark:hover { color: #fff; background: var(--saro-blue); box-shadow: 0 15px 30px rgba(8, 104, 255, .27); }
+.saro-button-dark:hover { color: #fff; background: var(--saro-ink); box-shadow: 0 15px 30px rgba(8, 104, 255, .27); }
 .saro-button-light { color: var(--saro-ink); border-color: #e7e7e7; background: #f1f1f1; }
-.saro-button-light:hover { color: #fff; border-color: var(--saro-blue); background: var(--saro-blue); box-shadow: 0 13px 25px rgba(8, 104, 255, .2); }
+.saro-button-light:hover { color: #fff; border-color: #e7e7e7; background: #f1f1f1; box-shadow: 0 13px 25px rgba(8, 104, 255, .2); }
 .saro-button-blue { color: #fff; background: var(--saro-blue); box-shadow: 0 11px 23px rgba(8, 104, 255, .22); }
 .saro-button-blue:hover { background: #0058de; }
 .saro-button-danger { min-height: 36px; padding: 0 13px; color: #b74f55; border-color: #f0d7d9; background: #fff8f8; font-size: 10px; }
@@ -444,7 +460,7 @@ a { color: inherit; }
 
 /* Saro scale pass: fewer, stronger elements with more visual weight. */
 html { -webkit-font-smoothing: antialiased; }
-body { font-size: 16px; }
+body { font-size: 16px; overflow-x: hidden; }
 .saro-shell { width: min(1500px, 100%); padding: 24px 38px 96px; }
 .top-nav { min-height: 78px; padding: 9px 12px 9px 18px; }
 .site-logo-mark { width: 62px; height: 62px; font-size: 30px; }

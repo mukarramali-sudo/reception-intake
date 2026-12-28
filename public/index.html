@@ -26,7 +26,7 @@
       <div class="top-nav-actions">
         <span class="desk-status"><span></span> Desk online</span>
         <button id="logoutButton" class="nav-logout" type="button">Sign out</button>
-        <button id="newIntakeTop" class="saro-button saro-button-dark" type="button">New intake <span>↗</span></button>
+        <button id="newIntakeTop" class="saro-button saro-button-dark" type="button"><span>New intake</span><span>↗</span></button>
         <button class="menu-button" type="button" aria-label="Open navigation">☰</button>
       </div>
     </header>
@@ -38,8 +38,8 @@
           <h1>Run your <span>vehicle intake</span><br>from one calm panel.</h1>
           <p class="hero-lede">Mulkiya cards, vehicle photos, customer updates, and workshop handoffs in one live workspace.</p>
           <div class="hero-actions">
-            <button id="newIntakeHero" class="saro-button saro-button-dark" type="button">Scan a vehicle <span>↗</span></button>
-            <a class="saro-button saro-button-light" href="#workspace">View today's queue <span>↓</span></a>
+            <button id="newIntakeHero" class="saro-button saro-button-dark" type="button"><span>Scan a vehicle</span><span>↗</span></button>
+            <a class="saro-button saro-button-light" href="#workspace"><span>View today's queue</span><span>↓</span></a>
           </div>
         </div>
         <div class="hero-art" aria-hidden="true">
@@ -141,7 +141,7 @@
                 </div>
                 <div class="selected-heading-actions">
                   <span id="selectedStageBadge" class="selected-stage-badge">Processing</span>
-                  <button id="deleteIntakeButton" class="saro-button saro-button-danger" type="button">Delete intake</button>
+                  <button id="deleteIntakeButton" class="saro-button saro-button-danger" type="button"><span>Delete intake</span></button>
                 </div>
               </div>
               <section class="workflow-top" aria-label="Selected intake progress">
@@ -172,8 +172,8 @@
             <strong>Drop the Mulkiya here.</strong>
             <p>Upload both sides or open the camera guide.</p>
             <div class="scan-start-actions">
-              <button id="startCamera" class="saro-button saro-button-dark" type="button">Open camera</button>
-              <button id="manualButton" class="saro-button saro-button-light" type="button">Upload front + back</button>
+              <button id="startCamera" class="saro-button saro-button-dark" type="button"><span>Open camera</span></button>
+              <button id="manualButton" class="saro-button saro-button-light" type="button"><span>Upload front + back</span></button>
             </div>
             <small>Camera checks the card, side, and four corners automatically.</small>
           </div>
@@ -182,7 +182,7 @@
             <div class="camera-stage"><video id="cameraVideo" autoplay muted playsinline></video><div id="cameraGuide" class="camera-guide"><span class="camera-corner camera-corner-tl"></span><span class="camera-corner camera-corner-tr"></span><span class="camera-corner camera-corner-bl"></span><span class="camera-corner camera-corner-br"></span><span id="cameraGuideLabel">MULKIYA FRONT</span></div><div class="camera-quality"><span id="cameraQuality"></span></div></div>
             <div class="camera-steps"><span id="frontStep" class="camera-step current"><b>1</b> Front</span><span class="camera-step-line"></span><span id="backStep" class="camera-step"><b>2</b> Back</span></div>
             <p id="cameraHint" class="camera-hint">Show the Mulkiya front with all four corners inside the guide.</p>
-            <button id="captureSideButton" class="saro-button saro-button-dark camera-capture" type="button">Check &amp; capture front</button>
+             <button id="captureSideButton" class="saro-button saro-button-dark camera-capture" type="button"><span>Check &amp; capture front</span></button>
           </div>
           <div id="previewBox" class="preview-box hidden"><div id="sidePreview" class="side-preview"></div><div><strong id="previewName">Mulkiya sides selected</strong><small id="previewMeta">AI reading starts automatically</small></div></div>
           <div id="scanMessage" class="message" role="status"></div>
@@ -192,7 +192,7 @@
       <section id="detailsPanel" class="details-panel hidden">
         <div class="section-heading"><div><p class="section-kicker">RECEPTION ONLY</p><h2>AI reading</h2><p>Private fields stay in the reception workspace.</p></div><div id="confidenceBadge" class="confidence-badge">Confidence pending</div></div>
         <div id="detailsGrid" class="details-grid"></div>
-        <div class="detail-footer"><span>Private details stay in the reception workspace.</span><button id="rescanButton" class="saro-button saro-button-light" type="button">Scan again</button></div>
+        <div class="detail-footer"><span>Private details stay in the reception workspace.</span><button id="rescanButton" class="saro-button saro-button-light" type="button"><span>Scan again</span></button></div>
       </section>
 
       <section class="rhythm-section" aria-label="Workshop workflow">
