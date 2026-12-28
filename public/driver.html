@@ -113,10 +113,52 @@
       .driver-camera-header { padding: 18px 20px 34px; }
       .driver-guide-label { border-color: #c8ff00; color: #111112; background: #c8ff00; }
       .driver-controls { border-top-color: #2b2b2b; background: #111112; }
-      .driver-step.current { border-color: #0868ff; background: #0868ff22; }
-      .driver-shutter { background: #0868ff; box-shadow: 0 0 22px #0868ff88; }
-      .driver-shutter:hover:not(:disabled) { box-shadow: 0 0 30px #0868ffb0; }
-  </style>
+       .driver-step.current { border-color: #0868ff; background: #0868ff22; }
+       .driver-shutter { background: #0868ff; box-shadow: 0 0 22px #0868ff88; }
+       .driver-shutter:hover:not(:disabled) { box-shadow: 0 0 30px #0868ffb0; }
+       /* Saro scale and hover pass */
+       body { font-size: 16px; -webkit-font-smoothing: antialiased; }
+       .driver-topbar strong { font-size: 22px; font-weight: 700; }
+       .driver-topbar small { margin-top: 5px; font-size: 13px; }
+       .driver-topbar a { padding: 12px 18px; color: #111112; background: #f1f1f1; font-size: 13px; font-weight: 800; transition: color .2s ease, background .2s ease, box-shadow .2s ease, transform .2s ease; }
+       .driver-topbar a:hover { color: #fff; background: #0868ff; box-shadow: 0 10px 20px #0868ff44; transform: translateY(-2px); }
+       .driver-wrap { width: min(980px, calc(100% - 32px)); padding: 112px 0 75px; }
+       .driver-intro { max-width: 760px; margin-bottom: 24px; font-size: 17px; line-height: 1.55; }
+       .driver-message { min-height: 24px; margin: 14px 0; font-size: 13px; }
+       .driver-ready { max-width: 760px; margin-top: 24px; padding: 58px 36px; border-radius: 34px; }
+       .driver-ready strong { font-size: 32px; font-weight: 700; letter-spacing: -.05em; }
+       .driver-ready p { max-width: 500px; margin: 12px auto 25px; font-size: 16px; line-height: 1.55; }
+       .driver-ready button { min-height: 60px; padding: 0 30px; border-radius: 999px; color: #fff; background: #111112; font-size: 16px; font-weight: 800; transition: transform .2s ease, color .2s ease, background .2s ease, box-shadow .2s ease; }
+       .driver-ready button:hover { color: #fff; background: #0868ff; box-shadow: 0 14px 28px #0868ff44; transform: translateY(-3px); }
+       .driver-camera-header { padding: 24px 28px 42px; }
+       .driver-camera-header strong { font-size: 19px; }
+       .driver-camera-header small { font-size: 13px; }
+       .driver-close { padding: 11px 16px; border: 1px solid transparent; border-radius: 999px; font-size: 13px; transition: color .2s ease, background .2s ease, border-color .2s ease, box-shadow .2s ease, transform .2s ease; }
+       .driver-close:hover { color: #fff; border-color: #0868ff; background: #0868ff; box-shadow: 0 9px 18px #0868ff44; transform: translateY(-2px); }
+       .driver-guide-label { padding: 9px 14px; font-size: 11px; }
+       .driver-controls { padding: 20px 26px 30px; }
+       .driver-progress { margin-bottom: 16px; font-size: 14px; }
+       .driver-steps { gap: 8px; margin-bottom: 18px; }
+       .driver-step { padding: 12px 5px; border-radius: 11px; font-size: 12px; transition: color .2s ease, border-color .2s ease, background .2s ease, box-shadow .2s ease, transform .2s ease; }
+       .driver-step:hover { color: #fff; border-color: #0868ff; background: #0868ff; box-shadow: 0 8px 16px #0868ff44; transform: translateY(-2px); }
+       .driver-step.current:hover { background: #0868ff; }
+       .driver-control-row { gap: 18px; }
+       .driver-file, .driver-retake { min-height: 48px; padding: 0 17px; border: 1px solid transparent; border-radius: 999px; font-size: 13px; font-weight: 800; transition: color .2s ease, background .2s ease, border-color .2s ease, box-shadow .2s ease, transform .2s ease; }
+       .driver-file:hover, .driver-retake:hover { color: #fff; border-color: #0868ff; background: #0868ff; box-shadow: 0 9px 18px #0868ff44; transform: translateY(-2px); }
+       .driver-shutter { width: 78px; height: 78px; border-width: 5px; transition: transform .2s ease, background .2s ease, box-shadow .2s ease; }
+       .driver-shutter:hover:not(:disabled) { background: #0868ff; box-shadow: 0 0 34px #0868ffb0; transform: scale(1.08); }
+       @media (max-width: 600px) {
+         .driver-topbar { width: calc(100% - 20px); margin-top: 10px; padding-left: 14px; }
+         .driver-topbar strong { font-size: 18px; }.driver-topbar small, .driver-topbar a { font-size: 11px; }
+         .driver-topbar a { padding: 10px 13px; }
+         .driver-wrap { width: calc(100% - 24px); padding-top: 72px; }
+         .driver-intro { font-size: 15px; }
+         .driver-ready { padding: 38px 20px; border-radius: 27px; }
+         .driver-ready strong { font-size: 26px; }.driver-ready p { font-size: 14px; }
+         .driver-ready button { min-height: 56px; font-size: 15px; }
+         .driver-controls { padding-inline: 14px; }.driver-step { font-size: 10px; }.driver-file, .driver-retake { min-height: 44px; padding-inline: 12px; font-size: 11px; }.driver-shutter { width: 68px; height: 68px; }
+       }
+   </style>
 </head>
 <body>
   <header class="driver-topbar">
