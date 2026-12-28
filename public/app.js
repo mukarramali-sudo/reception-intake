@@ -785,7 +785,6 @@ function renderSelectedIntake(record = selectedRecord()) {
       ${plateLogo(plate, customer.city)}
       <div class="selected-vehicle-copy">
         <span class="selected-kicker">VEHICLE</span>
-        <h3>${esc(vehicleLabel)}</h3>
         <p class="selected-owner-line">${esc(`Owner: ${ownerName}`)}</p>
         <small class="selected-registration-line">${esc(`Registered in ${customer.city || 'UAE'}`)}</small>
       </div>
@@ -942,6 +941,24 @@ function selectRecord(id) {
   }
 }
 
+async function refreshQueue() {
+  const button = $('#refreshButton');
+  if (!button || button.classList.contains('is-refreshing')) return;
+  button.classList.add('is-refreshing');
+  button.setAttribute('aria-busy', 'true');
+  button.disabled = true;
+  try {
+    await Promise.all([
+      loadRecords(),
+      new Promise((resolve) => window.setTimeout(resolve, 550)),
+    ]);
+  } finally {
+    button.classList.remove('is-refreshing');
+    button.removeAttribute('aria-busy');
+    button.disabled = false;
+  }
+}
+
 async function deleteSelectedRecord(id) {
   const record = state.records.find((item) => item.id === id);
   if (!record) return;
@@ -1012,7 +1029,7 @@ $('#newIntakeTop').addEventListener('click', openNewIntake);
 $('#newIntakeHero')?.addEventListener('click', openNewIntake);
 $('#closeIntakeDialog').addEventListener('click', () => $('#newIntakeDialog').close());
 $('#newIntakeDialog').addEventListener('close', stopCamera);
-$('#refreshButton').addEventListener('click', loadRecords);
+$('#refreshButton').addEventListener('click', refreshQueue);
 document.addEventListener('click', (event) => {
   const recordButton = event.target.closest('[data-record-id]');
   if (recordButton) selectRecord(recordButton.dataset.recordId);

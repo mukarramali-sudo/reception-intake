@@ -864,3 +864,98 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   .workflow-status-copy small { font-size: 11px; }
   .workflow-status-row > b { font-size: 12px; }
 }
+
+/* Desktop workspace: keep the live-intakes card at the top of the right rail. */
+@media (min-width: 901px) {
+  .workspace-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(340px, .46fr);
+    gap: 22px;
+  }
+  .selected-intake-panel {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .queue-panel {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: 110px;
+    padding: 28px;
+    border-radius: 30px;
+  }
+  .queue-heading { padding: 5px 5px 22px; }
+  .queue-heading h3 { font-size: 30px; font-weight: 800; }
+  .queue-heading p:not(.section-kicker) { font-size: 13px; }
+  .queue-heading .section-kicker { font-size: 12px; }
+  .icon-button { width: 46px; height: 46px; font-size: 22px; }
+  .queue-section { margin-top: 15px; padding: 10px; border-radius: 20px; }
+  .queue-section-heading { min-height: 50px; padding-inline: 10px; font-size: 13px; }
+  .queue-section-icon { width: 36px; height: 36px; border-radius: 11px; font-size: 17px; }
+  .nav-count { min-width: 28px; padding: 6px 9px; font-size: 12px; }
+  .queue-record {
+    grid-template-columns: 46px minmax(0, 1fr) auto;
+    gap: 13px;
+    min-height: 104px;
+    padding: 15px 12px;
+    border-radius: 16px;
+  }
+  .queue-record-icon { width: 46px; height: 46px; border-radius: 13px; }
+  .queue-record-body strong { font-size: 16px; }
+  .queue-record-body small, .queue-record-body em, .queue-record-time { margin-top: 5px; font-size: 11px; }
+  .queue-stage { margin-top: 8px; padding: 5px 9px; font-size: 11px; }
+  .queue-empty { padding: 54px 12px; font-size: 13px; }
+  .queue-footer-note { margin-top: 20px; padding: 17px 10px 2px; }
+  .queue-footer-note > span { font-size: 20px; }
+  .queue-footer-note strong { font-size: 13px; }
+  .queue-footer-note small { font-size: 11px; }
+}
+
+/* Progress hub: the rail sits above the stage marks instead of cutting
+   through their logos. */
+.workflow-top-steps {
+  position: relative;
+  padding-top: 6px;
+}
+.workflow-top-step::before {
+  top: 9px;
+  height: 4px;
+}
+.workflow-top-node {
+  background-clip: padding-box;
+}
+.workflow-top-step .workflow-top-node {
+  margin-top: 7px;
+}
+@media (max-width: 700px) {
+  .workflow-top-steps { padding-top: 5px; }
+  .workflow-top-step::before { top: 7px; }
+  .workflow-top-step .workflow-top-node { margin-top: 6px; }
+}
+
+.selected-vehicle-copy {
+  display: grid;
+  align-content: center;
+  min-width: 0;
+}
+.selected-vehicle-copy .selected-owner-line { margin-top: 8px !important; }
+
+@keyframes queue-refresh-spin {
+  to { transform: rotate(360deg); }
+}
+.icon-button {
+  display: grid;
+  place-items: center;
+  transition: color .2s ease, background .2s ease, box-shadow .2s ease, transform .2s ease;
+}
+.icon-button > span {
+  display: block;
+  line-height: 1;
+}
+.icon-button.is-refreshing {
+  color: var(--saro-blue);
+  background: #eaf2ff;
+  box-shadow: 0 0 0 5px #eaf2ff;
+  pointer-events: none;
+  animation: queue-refresh-spin .7s linear infinite;
+}
+.icon-button:disabled { opacity: 1; cursor: wait; }
