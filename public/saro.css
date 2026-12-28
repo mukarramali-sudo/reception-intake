@@ -865,18 +865,18 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   .workflow-status-row > b { font-size: 12px; }
 }
 
-/* Desktop workspace: keep the live-intakes card at the top of the right rail. */
-@media (min-width: 901px) {
+/* Desktop workspace: keep the live-intakes card in the left rail. */
+@media (min-width: 760px) {
   .workspace-grid {
-    grid-template-columns: minmax(0, 1fr) minmax(340px, .46fr);
+    grid-template-columns: minmax(340px, .46fr) minmax(0, 1fr);
     gap: 22px;
   }
   .selected-intake-panel {
-    grid-column: 1;
+    grid-column: 2;
     grid-row: 1;
   }
   .queue-panel {
-    grid-column: 2;
+    grid-column: 1;
     grid-row: 1;
     position: sticky;
     top: 110px;
@@ -908,6 +908,36 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   .queue-footer-note > span { font-size: 20px; }
   .queue-footer-note strong { font-size: 13px; }
   .queue-footer-note small { font-size: 11px; }
+}
+
+@media (min-width: 760px) and (max-width: 900px) {
+  .workspace-grid {
+    grid-template-columns: minmax(260px, .46fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+  .queue-panel {
+    padding: 17px;
+    border-radius: 24px;
+  }
+  .queue-heading { padding: 3px 3px 16px; }
+  .queue-heading h3 { font-size: 23px; }
+  .queue-heading p:not(.section-kicker) { font-size: 11px; }
+  .queue-heading .section-kicker { font-size: 10px; }
+  .icon-button { width: 38px; height: 38px; }
+  .queue-section { padding: 6px; border-radius: 16px; }
+  .queue-section-heading { min-height: 42px; font-size: 10px; }
+  .queue-section-icon { width: 27px; height: 27px; }
+  .nav-count { font-size: 10px; }
+  .queue-record {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    gap: 8px;
+    min-height: 76px;
+    padding: 10px 7px;
+  }
+  .queue-record-icon { width: 32px; height: 32px; }
+  .queue-record-body strong { font-size: 11px; }
+  .queue-record-body small, .queue-record-body em, .queue-record-time { font-size: 8px; }
+  .queue-stage { font-size: 8px; }
 }
 
 /* Progress hub: the rail sits above the stage marks instead of cutting
@@ -959,3 +989,41 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   animation: queue-refresh-spin .7s linear infinite;
 }
 .icon-button:disabled { opacity: 1; cursor: wait; }
+
+/* Operational values are live data, not entrance animations. */
+body.motion-enabled .selected-fact,
+body.motion-enabled .workflow-status-row,
+body.motion-enabled .queue-record,
+body.motion-enabled .photo-card {
+  opacity: 1 !important;
+  transform: none !important;
+  animation: none !important;
+  transition: none !important;
+}
+
+/* Keep the queue and progress summary compact; this is reception flow, not
+   an admin analytics dashboard. */
+.queue-heading h3 { font-size: 25px; }
+.queue-record-body strong { font-size: 13px; }
+.queue-record-body small, .queue-record-body em, .queue-record-time { font-size: 10px; }
+.queue-stage { font-size: 10px; }
+.workflow-top { padding: 18px 21px; }
+.workflow-top-head strong { font-size: 13px; }
+.workflow-top-current { padding: 7px 10px; font-size: 10px; }
+.workflow-top-steps { margin-top: 21px; }
+.workflow-top-node { width: 42px; height: 42px; }
+.workflow-top-node .workflow-stage-glyph .workflow-icon { width: 19px; height: 19px; }
+.workflow-top-step strong { font-size: 11px; }
+@media (min-width: 760px) {
+  .queue-panel { padding: 22px; }
+  .queue-heading h3 { font-size: 25px; }
+  .queue-record { min-height: 84px; padding: 11px 8px; }
+  .queue-record-icon { width: 36px; height: 36px; }
+  .queue-record-body strong { font-size: 13px; }
+  .queue-record-body small, .queue-record-body em, .queue-record-time { font-size: 9px; }
+  .queue-stage { margin-top: 6px; padding: 4px 8px; font-size: 9px; }
+}
+@media (max-width: 700px) {
+  .workflow-top-node { width: 38px; height: 38px; }
+  .workflow-top-node .workflow-stage-glyph .workflow-icon { width: 17px; height: 17px; }
+}
