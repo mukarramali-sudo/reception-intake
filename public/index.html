@@ -3,243 +3,197 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f3f7f4">
-  <title>Reception Intake</title>
+  <meta name="theme-color" content="#f8f8f7">
+  <title>Reception control room · Royal Swiss Auto Service</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=workflow-v22">
-  <link rel="stylesheet" href="/dashstack.css?v=dashstack-v1">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/saro.css?v=saro-v1">
 </head>
-<body>
-  <div class="app-shell">
-    <aside class="sidebar">
-      <a class="brand" href="/">
-        <span class="brand-mark">RS</span>
-        <span>
-          <strong>Reception Intake</strong>
-          <small>Royal Swiss Auto Service</small>
-        </span>
+<body class="saro-app">
+  <div class="saro-shell">
+    <header class="top-nav">
+      <a class="site-logo" href="/" aria-label="Royal Swiss Auto Service home">
+        <span class="site-logo-mark">✦</span>
+        <span><strong>Royal Swiss</strong><small>Auto Service</small></span>
       </a>
-
-      <aside id="queue" class="panel queue-panel" aria-label="Intake progress">
-        <div class="panel-heading queue-heading">
-          <div>
-            <p class="eyebrow">LIVE INTAKES</p>
-            <h2>Progress &amp; completed</h2>
-            <p id="queueSubheading" class="queue-subheading">Select an intake to open its full details.</p>
-          </div>
-          <button id="refreshButton" class="icon-button" type="button" title="Refresh queue">↻</button>
-        </div>
-        <section class="queue-section">
-          <div class="queue-section-heading">
-            <span class="queue-section-icon progress-icon">◷</span>
-            <strong>In progress</strong>
-            <span id="queuePanelInProgressCount" class="nav-count">0</span>
-          </div>
-          <div id="queueInProgressList" class="queue-list">
-            <div class="queue-empty">No active intakes.</div>
-          </div>
-        </section>
-        <section class="queue-section queue-section-completed">
-          <div class="queue-section-heading">
-            <span class="queue-section-icon completed-icon">✓</span>
-            <strong>Completed</strong>
-            <span id="queuePanelCompletedCount" class="nav-count">0</span>
-          </div>
-          <div id="queueCompletedList" class="queue-list">
-            <div class="queue-empty">No completed jobs yet.</div>
-          </div>
-        </section>
-      </aside>
-
-      <div class="sidebar-bottom">
-        <div class="privacy-note">
-          <span class="privacy-dot"></span>
-          <div>
-            <strong>Private workspace</strong>
-            <small>Customer-safe display is filtered</small>
-          </div>
-        </div>
-        <div class="staff-chip">
-          <span class="avatar">R</span>
-          <span><strong>Reception</strong><small>Front desk</small></span>
-          <span class="online-dot"></span>
-        </div>
-        <button id="logoutButton" class="logout-link" type="button">↪ Sign out</button>
+      <nav class="top-nav-links" aria-label="Primary navigation">
+        <a class="top-nav-link active" href="#liveIntake">Reception <span class="nav-live-dot"></span></a>
+        <a class="top-nav-link" href="#workspace">Intakes</a>
+        <a class="top-nav-link" href="#detailsPanel">Records</a>
+        <a class="top-nav-link" href="/driver">Driver portal</a>
+      </nav>
+      <div class="top-nav-actions">
+        <span class="desk-status"><span></span> Desk online</span>
+        <button id="logoutButton" class="nav-logout" type="button">Sign out</button>
+        <button id="newIntakeTop" class="saro-button saro-button-dark" type="button">New intake <span>↗</span></button>
+        <button class="menu-button" type="button" aria-label="Open navigation">☰</button>
       </div>
-    </aside>
+    </header>
 
-    <main class="main-content">
-      <header class="topbar">
-        <div>
-          <p class="eyebrow">VEHICLE INTAKE</p>
-          <h1>Good morning, reception</h1>
-          <p class="subhead">Scan the card, track vehicle photos, and prepare the job request.</p>
+    <main class="saro-main">
+      <section class="hero-section">
+        <div class="hero-copy">
+          <div class="announcement"><strong>LIVE</strong><span>Reception control room is online</span><i>✦</i></div>
+          <h1>Run your <span>vehicle intake</span><br>from one calm panel.</h1>
+          <p class="hero-lede">Mulkiya cards, vehicle photos, customer updates, and workshop handoffs in one live workspace.</p>
+          <div class="hero-actions">
+            <button id="newIntakeHero" class="saro-button saro-button-dark" type="button">Scan a vehicle <span>↗</span></button>
+            <a class="saro-button saro-button-light" href="#workspace">View today's queue <span>↓</span></a>
+          </div>
         </div>
-          <div class="topbar-actions">
-            <span class="live-pill"><span></span> Intake desk online</span>
-            <a href="/driver" class="button button-soft">Driver portal</a>
-           <button id="newIntakeTop" class="button button-dark">New intake <span>＋</span></button>
-         </div>
-      </header>
-
-      <section class="stats-grid" aria-label="Intake summary">
-        <article class="stat-card">
-          <span class="stat-label">Open today</span>
-          <strong id="statOpen">0</strong>
-          <small>active intake records</small>
-        </article>
-        <article class="stat-card accent-blue">
-          <span class="stat-label">With driver</span>
-          <strong id="statDriver">0</strong>
-          <small>waiting for vehicle photos</small>
-        </article>
-        <article class="stat-card accent-green">
-          <span class="stat-label">Jobs created</span>
-          <strong id="statJobs">0</strong>
-          <small>ready for workshop handoff</small>
-        </article>
+        <div class="hero-art" aria-hidden="true">
+          <span class="orbit-sticker sticker-orange">↗</span>
+          <span class="orbit-sticker sticker-blue">◌</span>
+          <span class="orbit-sticker sticker-lime">✦</span>
+          <span class="orbit-sticker sticker-green">↗</span>
+          <span class="orbit-line line-one"></span>
+          <span class="orbit-line line-two"></span>
+          <div class="hero-console-card">
+            <div class="hero-console-top"><span>Reception / Live</span><b>•••</b></div>
+            <div class="hero-console-number">04 <small>open vehicles</small></div>
+            <div class="hero-console-bars"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="hero-console-foot"><span>Vehicle flow</span><strong>+24%</strong></div>
+          </div>
+        </div>
       </section>
 
-      <section id="liveIntake" class="live-intake-layout">
-        <section id="selectedIntake" class="panel selected-intake-panel" aria-live="polite">
-          <div id="selectedIntakeEmpty" class="selected-empty">
-            <div class="empty-icon">⌁</div>
-            <strong>Select an intake</strong>
-            <p>Choose a vehicle from In progress or Completed to see its status, photos, and reception details.</p>
+      <section class="summary-section" aria-label="Today's intake summary">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">RECEPTION / 28 DEC 2026</p>
+            <h2>Everything moving today.</h2>
           </div>
-          <div id="selectedIntakeContent" class="selected-intake-content hidden">
-            <div class="selected-intake-heading">
+          <span id="topStageBadge" class="top-stage"><small>Selected stage</small><strong id="topStageLabel">Waiting for intake</strong></span>
+        </div>
+        <div class="stats-grid">
+          <article class="stat-card stat-blue">
+            <span class="stat-icon">↗</span>
+            <span class="stat-label">Open today</span>
+            <strong id="statOpen">0</strong>
+            <small>active intake records</small>
+          </article>
+          <article class="stat-card stat-orange">
+            <span class="stat-icon">◌</span>
+            <span class="stat-label">With driver</span>
+            <strong id="statDriver">0</strong>
+            <small>waiting for vehicle photos</small>
+          </article>
+          <article class="stat-card stat-green">
+            <span class="stat-icon">✓</span>
+            <span class="stat-label">Jobs created</span>
+            <strong id="statJobs">0</strong>
+            <small>ready for workshop handoff</small>
+          </article>
+        </div>
+      </section>
+
+      <section id="liveIntake" class="workspace-section">
+        <div class="section-heading workspace-heading">
+          <div>
+            <p class="section-kicker">THE WORKSPACE</p>
+            <h2>Progress, then details.</h2>
+          </div>
+          <p>Choose a vehicle to open its complete intake trail.</p>
+        </div>
+        <div id="workspace" class="workspace-grid">
+          <aside id="queue" class="queue-panel" aria-label="Intake progress">
+            <div class="queue-heading">
               <div>
-                <p class="eyebrow">SELECTED INTAKE</p>
-                <h2 id="selectedIntakeTitle">Vehicle details</h2>
-                <p id="selectedIntakeSubtitle" class="queue-subheading">Live workflow status</p>
+                <p class="section-kicker">LIVE INTAKES</p>
+                <h3>Progress &amp; completed</h3>
+                <p id="queueSubheading">Select an intake to open its full details.</p>
               </div>
-              <div class="selected-heading-actions">
-                <span id="selectedStageBadge" class="selected-stage-badge">Processing</span>
-                <button id="deleteIntakeButton" class="button button-danger" type="button">Delete intake</button>
-              </div>
+              <button id="refreshButton" class="icon-button" type="button" title="Refresh queue">↻</button>
             </div>
-
-            <section class="workflow-top" aria-label="Selected intake progress">
-              <div class="workflow-top-head">
-                <div>
-                  <p class="eyebrow">LIVE INTAKE PROGRESS</p>
-                  <strong id="workflowTopTitle">Waiting for intake</strong>
-                </div>
-                <span id="workflowTopCurrent" class="workflow-top-current">Waiting for intake</span>
+            <section class="queue-section">
+              <div class="queue-section-heading">
+                <span class="queue-section-icon progress-icon">◷</span>
+                <strong>In progress</strong>
+                <span id="queuePanelInProgressCount" class="nav-count">0</span>
               </div>
-              <div id="workflowTopSteps" class="workflow-top-steps"></div>
+              <div id="queueInProgressList" class="queue-list"><div class="queue-empty">No active intakes.</div></div>
             </section>
+            <section class="queue-section queue-section-completed">
+              <div class="queue-section-heading">
+                <span class="queue-section-icon completed-icon">✓</span>
+                <strong>Completed</strong>
+                <span id="queuePanelCompletedCount" class="nav-count">0</span>
+              </div>
+              <div id="queueCompletedList" class="queue-list"><div class="queue-empty">No completed jobs yet.</div></div>
+            </section>
+            <div class="queue-footer-note"><span>✦</span><p><strong>Private workspace</strong><small>Customer-safe display is filtered.</small></p></div>
+          </aside>
 
-            <div id="selectedIdentity" class="selected-identity"></div>
-            <section id="selectedPhotos" class="selected-section"></section>
-            <div id="selectedFacts" class="selected-facts"></div>
-            <section id="selectedWorkflow" class="selected-section"></section>
-          </div>
-        </section>
+          <section id="selectedIntake" class="selected-intake-panel" aria-live="polite">
+            <div id="selectedIntakeEmpty" class="selected-empty">
+              <div class="empty-orbit"><span>✦</span><i></i><b></b></div>
+              <p class="section-kicker">READY WHEN YOU ARE</p>
+              <strong>Select an intake</strong>
+              <p>Choose a vehicle from the queue to see its status, photos, and reception details.</p>
+            </div>
+            <div id="selectedIntakeContent" class="selected-intake-content hidden">
+              <div class="selected-intake-heading">
+                <div>
+                  <p class="section-kicker">SELECTED INTAKE</p>
+                  <h2 id="selectedIntakeTitle">Vehicle details</h2>
+                  <p id="selectedIntakeSubtitle">Live workflow status</p>
+                </div>
+                <div class="selected-heading-actions">
+                  <span id="selectedStageBadge" class="selected-stage-badge">Processing</span>
+                  <button id="deleteIntakeButton" class="saro-button saro-button-danger" type="button">Delete intake</button>
+                </div>
+              </div>
+              <section class="workflow-top" aria-label="Selected intake progress">
+                <div class="workflow-top-head">
+                  <div><p class="section-kicker">LIVE INTAKE PROGRESS</p><strong id="workflowTopTitle">Waiting for intake</strong></div>
+                  <span id="workflowTopCurrent" class="workflow-top-current">Waiting for intake</span>
+                </div>
+                <div id="workflowTopSteps" class="workflow-top-steps"></div>
+              </section>
+              <div id="selectedIdentity" class="selected-identity"></div>
+              <section id="selectedPhotos" class="selected-section"></section>
+              <div id="selectedFacts" class="selected-facts"></div>
+              <section id="selectedWorkflow" class="selected-section selected-workflow"></section>
+            </div>
+          </section>
+        </div>
       </section>
 
       <dialog id="newIntakeDialog" class="intake-dialog">
-      <section id="new-intake" class="workspace-grid scan-workspace">
-        <article class="panel scan-panel">
-          <div class="panel-heading">
-            <div>
-              <p class="eyebrow">STEP 01</p>
-                <h2>Scan registration card</h2>
-                <p>Capture both sides of the UAE vehicle registration card. AI will read them together.</p>
-            </div>
-            <div class="scan-panel-actions">
-              <span class="step-number">01</span>
-              <button id="closeIntakeDialog" class="camera-close scan-dialog-close" type="button" aria-label="Close new intake">×</button>
-            </div>
-          </div>
-
+        <section id="new-intake" class="scan-modal">
+          <header class="scan-modal-heading">
+            <div><p class="section-kicker">NEW VEHICLE / STEP 01</p><h2>Bring a vehicle into the room.</h2><p>Capture both sides of the UAE registration card. AI reads them together.</p></div>
+            <button id="closeIntakeDialog" class="camera-close" type="button" aria-label="Close new intake">×</button>
+          </header>
           <div id="dropzone" class="dropzone">
             <input id="manualInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple>
-            <div class="scan-illustration">
-              <span class="scan-corner corner-tl"></span>
-              <span class="scan-corner corner-tr"></span>
-              <span class="scan-card">
-                <span class="scan-card-title">UAE</span>
-                <span class="scan-card-lines"></span>
-                <span class="scan-card-lines short"></span>
-                <span class="scan-card-lines"></span>
-              </span>
-              <span class="scan-corner corner-bl"></span>
-              <span class="scan-corner corner-br"></span>
-            </div>
-            <strong>Drag photos here or open the camera</strong>
-            <p>Drop the front and back of the card, upload them, or use the camera guide.</p>
+            <div class="scan-graphic"><span>UAE</span><i></i><b></b><em></em></div>
+            <strong>Drop the Mulkiya here.</strong>
+            <p>Upload both sides or open the camera guide.</p>
             <div class="scan-start-actions">
-              <button id="startCamera" class="button button-dark" type="button">Open camera</button>
-              <button id="manualButton" class="button button-soft" type="button">Upload front + back</button>
+              <button id="startCamera" class="saro-button saro-button-dark" type="button">Open camera</button>
+              <button id="manualButton" class="saro-button saro-button-light" type="button">Upload front + back</button>
             </div>
-            <small class="dropzone-hint">Camera checks the card, side, and 4 corners automatically · upload is the fallback</small>
+            <small>Camera checks the card, side, and four corners automatically.</small>
           </div>
-
           <div id="cameraPanel" class="camera-panel hidden">
-            <div class="camera-heading">
-              <div>
-                <strong id="cameraTitle">Front of Mulkiya</strong>
-                <small id="cameraSubtitle">Show the owner and plate side</small>
-              </div>
-              <button id="closeCamera" class="camera-close" type="button" aria-label="Close camera">×</button>
-            </div>
-            <div class="camera-stage">
-              <video id="cameraVideo" autoplay muted playsinline></video>
-              <div id="cameraGuide" class="camera-guide">
-                <span class="camera-corner camera-corner-tl"></span>
-                <span class="camera-corner camera-corner-tr"></span>
-                <span class="camera-corner camera-corner-bl"></span>
-                <span class="camera-corner camera-corner-br"></span>
-                <span id="cameraGuideLabel">MULKIYA FRONT</span>
-              </div>
-              <div class="camera-quality"><span id="cameraQuality"></span></div>
-            </div>
-            <div class="camera-steps">
-              <span id="frontStep" class="camera-step current"><b>1</b> Front</span>
-              <span class="camera-step-line"></span>
-              <span id="backStep" class="camera-step"><b>2</b> Back</span>
-            </div>
-            <p id="cameraHint" class="camera-hint">Show the Mulkiya front with all 4 corners inside the guide.</p>
-            <button id="captureSideButton" class="button camera-capture" type="button">Check &amp; capture front</button>
+            <div class="camera-heading"><div><strong id="cameraTitle">Front of Mulkiya</strong><small id="cameraSubtitle">Show the owner and plate side</small></div><button id="closeCamera" class="camera-close" type="button" aria-label="Close camera">×</button></div>
+            <div class="camera-stage"><video id="cameraVideo" autoplay muted playsinline></video><div id="cameraGuide" class="camera-guide"><span class="camera-corner camera-corner-tl"></span><span class="camera-corner camera-corner-tr"></span><span class="camera-corner camera-corner-bl"></span><span class="camera-corner camera-corner-br"></span><span id="cameraGuideLabel">MULKIYA FRONT</span></div><div class="camera-quality"><span id="cameraQuality"></span></div></div>
+            <div class="camera-steps"><span id="frontStep" class="camera-step current"><b>1</b> Front</span><span class="camera-step-line"></span><span id="backStep" class="camera-step"><b>2</b> Back</span></div>
+            <p id="cameraHint" class="camera-hint">Show the Mulkiya front with all four corners inside the guide.</p>
+            <button id="captureSideButton" class="saro-button saro-button-dark camera-capture" type="button">Check &amp; capture front</button>
           </div>
-
-          <div id="previewBox" class="preview-box hidden">
-            <div id="sidePreview" class="side-preview"></div>
-            <div class="preview-footer">
-              <div>
-                <strong id="previewName">Mulkiya sides selected</strong>
-                <small id="previewMeta">AI reading starts automatically</small>
-              </div>
-            </div>
-          </div>
+          <div id="previewBox" class="preview-box hidden"><div id="sidePreview" class="side-preview"></div><div><strong id="previewName">Mulkiya sides selected</strong><small id="previewMeta">AI reading starts automatically</small></div></div>
           <div id="scanMessage" class="message" role="status"></div>
-        </article>
-
-      </section>
+        </section>
       </dialog>
 
-      <section id="detailsPanel" class="panel details-panel hidden">
-        <div class="panel-heading">
-          <div>
-            <p class="eyebrow">RECEPTION ONLY</p>
-            <h2>AI reading</h2>
-            <p>Private fields are available for reception. This intake is already saved and assigned automatically.</p>
-          </div>
-          <div id="confidenceBadge" class="confidence-badge">Confidence pending</div>
-        </div>
+      <section id="detailsPanel" class="details-panel hidden">
+        <div class="section-heading"><div><p class="section-kicker">RECEPTION ONLY</p><h2>AI reading</h2><p>Private fields stay in the reception workspace.</p></div><div id="confidenceBadge" class="confidence-badge">Confidence pending</div></div>
         <div id="detailsGrid" class="details-grid"></div>
-        <div class="detail-footer">
-          <span class="privacy-inline">Private details stay in the reception workspace.</span>
-            <div class="detail-actions">
-             <button id="rescanButton" class="button button-soft" type="button">Scan again</button>
-            </div>
-        </div>
+        <div class="detail-footer"><span>Private details stay in the reception workspace.</span><button id="rescanButton" class="saro-button saro-button-light" type="button">Scan again</button></div>
       </section>
-
     </main>
   </div>
   <script src="/app.js?v=workflow-v15"></script>

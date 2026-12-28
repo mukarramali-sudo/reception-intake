@@ -978,6 +978,7 @@ $('#closeCamera').addEventListener('click', closeCamera);
 $('#captureSideButton').addEventListener('click', () => captureCurrentSide(true));
 $('#rescanButton').addEventListener('click', openNewIntake);
 $('#newIntakeTop').addEventListener('click', openNewIntake);
+$('#newIntakeHero')?.addEventListener('click', openNewIntake);
 $('#closeIntakeDialog').addEventListener('click', () => $('#newIntakeDialog').close());
 $('#newIntakeDialog').addEventListener('close', stopCamera);
 $('#refreshButton').addEventListener('click', loadRecords);

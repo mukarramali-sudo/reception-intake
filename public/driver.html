@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1016">
-  <title>Driver inspection · Reception Intake</title>
+  <meta name="theme-color" content="#fafafa">
+  <title>Driver camera · Royal Swiss Auto Service</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <style>
     :root { color-scheme: light; font-family: "Nunito Sans", ui-sans-serif, system-ui, sans-serif; background: #eef0f7; color: #252833; }
     * { box-sizing: border-box; }
@@ -76,9 +76,46 @@
        .driver-progress { color: #d1d5df; }
        .driver-progress strong { color: #9daaff; }
        .driver-guide-label { border-color: #91a4ff99; color: #fff; background: #394ed5cc; }
-      @media (prefers-reduced-motion: reduce) {
-       *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
-     }
+       @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
+      }
+      /* Saro-style driver surface */
+      :root { font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif; background: #fafafa; color: #111112; }
+      body { background: #fafafa; color: #111112; }
+      .driver-topbar {
+        width: min(1180px, calc(100% - 32px));
+        margin: 18px auto 0;
+        padding: 9px 11px 9px 18px;
+        border: 1px solid #e8e8e8;
+        border-radius: 999px;
+        background: rgba(255,255,255,.94);
+        box-shadow: 0 14px 35px #11111212;
+        backdrop-filter: blur(18px);
+      }
+      .driver-topbar strong { color: #111112; font-family: "Space Grotesk", sans-serif; }
+      .driver-topbar small, .driver-topbar a { color: #777; }
+      .driver-topbar a { padding: 9px 14px; border-radius: 999px; background: #f1f1f1; }
+      .driver-wrap { width: min(850px, calc(100% - 32px)); padding: 76px 0 60px; }
+      .driver-intro { max-width: 600px; margin: 0 auto 15px; color: #777; text-align: center; }
+      .driver-ready {
+        max-width: 600px;
+        margin: 18px auto 0;
+        padding: 38px 25px;
+        border: 0;
+        border-radius: 27px;
+        background: #f4f4f4;
+        box-shadow: none;
+      }
+      .driver-ready strong { color: #111112; font-family: "Space Grotesk", sans-serif; font-size: 25px; letter-spacing: -.05em; }
+      .driver-ready p { color: #777; }
+      .driver-ready button { border-radius: 999px; background: #111112; box-shadow: 0 11px 23px #11111222; }
+      .driver-ready button:hover { background: #333; }
+      .driver-camera-header { padding: 18px 20px 34px; }
+      .driver-guide-label { border-color: #c8ff00; color: #111112; background: #c8ff00; }
+      .driver-controls { border-top-color: #2b2b2b; background: #111112; }
+      .driver-step.current { border-color: #0868ff; background: #0868ff22; }
+      .driver-shutter { background: #0868ff; box-shadow: 0 0 22px #0868ff88; }
+      .driver-shutter:hover:not(:disabled) { box-shadow: 0 0 30px #0868ffb0; }
   </style>
 </head>
 <body>
