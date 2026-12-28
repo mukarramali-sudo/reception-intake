@@ -11,8 +11,9 @@ const SYSTEM_PROMPT = `
 You extract structured data from UAE vehicle registration cards called a Mulkiya.
 Return only valid JSON. Never use markdown fences or commentary.
 Do not guess. Use null when a value is not visible or is uncertain.
-Arabic names and emirates may be transliterated into English, but preserve Arabic text
-when it is clearly legible. Keep rawText short.
+Arabic owner names may be preserved when clearly legible, but vehicle type and engine/fuel
+type must always be translated or transliterated into concise English. Never return Arabic
+for bodyType or powertrain. Keep rawText short.
 `;
 
 const MULKIYA_PROMPT = `
@@ -38,6 +39,7 @@ chassis, and registration fields. Return exactly this shape:
     "year": number|null,
     "color": string|null,
     "bodyType": string|null,
+    "powertrain": "Petrol"|"Diesel"|"Hybrid"|"EV"|"Electric"|null,
     "vin": string|null,
     "engineNo": string|null,
     "chassisNo": string|null
@@ -56,6 +58,13 @@ Rules:
 - UAE emirates include Dubai, Abu Dhabi, Sharjah, Ajman, Umm Al Quwain,
   Fujairah, and Ras Al Khaimah.
 - A VIN/chassis number should only be returned when it is legible.
+- Read the vehicle type/body type from its printed registration field first. Translate
+  Arabic vehicle-type text into concise English such as SUV, Sedan, Pickup, Truck, Van,
+  Vehicle carrier, Bus, or Motorcycle.
+- Use the legible chassis/VIN together with the make and model as a cross-check when the
+  VIN's manufacturer/model code clearly identifies the body type. Do not invent a type
+  from a chassis number alone; return null when it cannot be confirmed.
+- Return powertrain only when it is explicitly visible; use Petrol, Diesel, Hybrid, EV, or Electric.
 - Dates should use YYYY-MM-DD when unambiguous.
 - The entire response must begin with { and end with }. Do not use markdown fences,
   headings, explanations, or text outside the JSON object.
@@ -277,6 +286,7 @@ async function extractMulkia(frontDataUrl, backDataUrl) {
       year: vehicle.year || null,
       color: vehicle.color || null,
       bodyType: vehicle.bodyType || null,
+      powertrain: vehicle.powertrain || vehicle.fuelType || null,
       vin: vehicle.vin || null,
       engineNo: vehicle.engineNo || null,
       chassisNo: vehicle.chassisNo || null,
