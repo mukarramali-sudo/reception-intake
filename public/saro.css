@@ -968,6 +968,107 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   min-width: 0;
 }
 .selected-vehicle-copy .selected-owner-line { margin-top: 8px !important; }
+.selected-intake-heading h2 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 13px;
+}
+.selected-title-model { white-space: nowrap; }
+.selected-title-owner {
+  color: #555;
+  font-family: "DM Sans", sans-serif;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+}
+@media (max-width: 700px) {
+  .selected-intake-heading h2 { display: grid; gap: 4px; }
+  .selected-title-owner { font-size: 13px; line-height: 1.25; }
+}
+
+/* Animated progress hub: one rail above the circles, with short stems into
+   each logo so the rail never crosses the icon artwork. */
+@keyframes workflow-rail-draw {
+  from { opacity: .25; transform: scaleX(0); }
+  to { opacity: 1; transform: scaleX(1); }
+}
+@keyframes workflow-node-pop {
+  0% { opacity: 0; transform: translateY(7px) scale(.78); }
+  70% { opacity: 1; transform: translateY(-2px) scale(1.06); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes workflow-check-pop {
+  0% { opacity: 0; transform: scale(.4); }
+  70% { opacity: 1; transform: scale(1.15); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes workflow-current-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(8, 104, 255, .28); }
+  50% { box-shadow: 0 0 0 8px rgba(8, 104, 255, 0); }
+}
+.workflow-top-steps::before,
+.workflow-top-steps::after {
+  position: absolute;
+  top: 7px;
+  left: 12.5%;
+  height: 4px;
+  border-radius: 99px;
+  content: "";
+  pointer-events: none;
+}
+.workflow-top-steps::before {
+  right: 12.5%;
+  background: #353535;
+}
+.workflow-top-steps::after {
+  width: var(--workflow-progress-width, 0%);
+  background: var(--saro-blue);
+  box-shadow: 0 0 13px rgba(8, 104, 255, .5);
+  transform-origin: left center;
+  animation: workflow-rail-draw .9s cubic-bezier(.22, 1, .36, 1) both;
+}
+.workflow-top-step::before { display: none !important; }
+.workflow-top-node::before {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  width: 3px;
+  height: 14px;
+  border-radius: 99px;
+  content: "";
+  background: #353535;
+  transform: translateX(-50%);
+}
+.workflow-top-step.complete .workflow-top-node::before,
+.workflow-top-step.current .workflow-top-node::before {
+  background: var(--saro-blue);
+}
+.workflow-stage-glyph { position: relative; z-index: 1; }
+.workflow-top-step.complete .workflow-top-node {
+  animation: workflow-node-pop .55s cubic-bezier(.22, 1, .36, 1) both;
+  animation-delay: calc(220ms + (var(--step-index, 0) * 90ms));
+}
+.workflow-top-step.complete .workflow-check-badge {
+  animation: workflow-check-pop .42s cubic-bezier(.22, 1, .36, 1) both;
+  animation-delay: calc(430ms + (var(--step-index, 0) * 90ms));
+}
+.workflow-top-step.current .workflow-top-node {
+  animation: workflow-current-pulse 2.4s ease-in-out infinite;
+}
+@media (max-width: 700px) {
+  .workflow-top-steps::before,
+  .workflow-top-steps::after { top: 6px; }
+  .workflow-top-node::before { top: -11px; height: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workflow-top-steps::after,
+  .workflow-top-step.complete .workflow-top-node,
+  .workflow-top-step.complete .workflow-check-badge,
+  .workflow-top-step.current .workflow-top-node {
+    animation: none !important;
+  }
+}
 
 @keyframes queue-refresh-spin {
   to { transform: rotate(360deg); }

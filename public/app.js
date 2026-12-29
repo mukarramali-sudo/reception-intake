@@ -256,6 +256,12 @@ function renderWorkflowTop(record = state.intake || state.records[0]) {
     topCurrent.textContent = currentLabel;
     topCurrent.className = `workflow-top-current ${record?.stage === 'job' ? 'complete' : ''}`.trim();
   }
+  const progressSegments = !record
+    ? 0
+    : record.stage === 'job'
+      ? 3
+      : Math.max(0, Math.min(currentIndex, 3));
+  topSteps.style.setProperty('--workflow-progress-width', `${progressSegments * 25}%`);
   topSteps.innerHTML = WORKFLOW_STAGE_LABELS.map((label, index) => {
     const stepState = !record
       ? 'upcoming'
@@ -266,7 +272,7 @@ function renderWorkflowTop(record = state.intake || state.records[0]) {
         : index === currentIndex
           ? 'current'
           : 'upcoming';
-    return `<div class="workflow-top-step ${stepState}">
+    return `<div class="workflow-top-step ${stepState}" style="--step-index:${index}">
       ${workflowStepNode(WORKFLOW_STAGE_ICONS[index], stepState, 18)}
       <strong>${esc(label)}</strong>
     </div>`;
@@ -773,7 +779,10 @@ function renderSelectedIntake(record = selectedRecord()) {
     : 'Not read';
   const ownerName = owner.name || owner.nameEn || owner.nameAr || 'Owner not read';
 
-  $('#selectedIntakeTitle').textContent = vehicleLabel;
+  $('#selectedIntakeTitle').innerHTML = `
+    <span class="selected-title-model">${esc(vehicleLabel)}</span>
+    <span class="selected-title-owner">${esc(`Owner: ${ownerName}`)}</span>
+  `;
   $('#selectedIntakeSubtitle').textContent = `${record.id} · ${stageLabel}`;
   $('#selectedStageBadge').textContent = stageLabel;
   $('#selectedStageBadge').className = `selected-stage-badge ${record.stage === 'job' ? 'complete' : record.stage || ''}`;
@@ -785,7 +794,6 @@ function renderSelectedIntake(record = selectedRecord()) {
       ${plateLogo(plate, customer.city)}
       <div class="selected-vehicle-copy">
         <span class="selected-kicker">VEHICLE</span>
-        <p class="selected-owner-line">${esc(`Owner: ${ownerName}`)}</p>
         <small class="selected-registration-line">${esc(`Registered in ${customer.city || 'UAE'}`)}</small>
       </div>
     </div>
