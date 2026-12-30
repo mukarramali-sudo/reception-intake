@@ -1434,8 +1434,8 @@ body:has(.intake-dialog[open]) { overflow: hidden; }
 }
 .mulkiya-card:hover { border-color: #d0d0ce; box-shadow: 0 12px 28px rgba(17, 17, 18, .09); transform: translateY(-1px); }
 .mulkiya-card:focus-visible { outline: 2px solid var(--saro-blue); outline-offset: 2px; }
-.mulkiya-thumb { position: relative; display: block; overflow: hidden; width: 100%; aspect-ratio: 1.6 / 1; border-radius: 9px; background: #efefec; }
-.mulkiya-thumb img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.mulkiya-thumb { position: relative; display: block; overflow: hidden; width: 100%; aspect-ratio: 1.6 / 1; border-radius: 9px; background: #f4f4f1; }
+.mulkiya-thumb img { display: block; width: 100%; height: 100%; object-fit: contain; filter: brightness(1.05) contrast(1.1) saturate(1.06); transition: filter .2s ease; }
 .mulkiya-tag { position: absolute; top: 8px; left: 8px; padding: 4px 7px; border-radius: 999px; color: #fff; background: rgba(17, 17, 18, .72); font-size: 8px; font-weight: 800; letter-spacing: .09em; line-height: 1; backdrop-filter: blur(6px); }
 .mulkiya-zoom { position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; color: #111; background: rgba(255, 255, 255, .94); box-shadow: 0 4px 12px rgba(0, 0, 0, .16); font-size: 13px; font-weight: 800; line-height: 1; }
 .mulkiya-caption { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; padding: 0 2px 1px; }
@@ -1450,18 +1450,50 @@ body:has(.intake-dialog[open]) { overflow: hidden; }
   overflow: hidden;
   border: 0;
   border-radius: 20px;
-  color: #fff;
-  background: #101011;
+  color: #171718;
+  background: #f4f4f1;
   box-shadow: 0 30px 90px rgba(0, 0, 0, .45);
 }
 .mulkiya-viewer-dialog::backdrop { background: rgba(17, 17, 18, .74); backdrop-filter: blur(6px); }
 .mulkiya-viewer { display: flex; flex-direction: column; max-height: calc(100dvh - 24px); }
-.mulkiya-viewer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px 12px 18px; }
-.mulkiya-viewer-head strong { font-size: 13px; }
-.mulkiya-viewer-head .camera-close { width: 38px; height: 38px; flex: 0 0 38px; color: #fff; background: #ffffff1a; }
-.mulkiya-viewer-head .camera-close:hover { color: #111; background: #fff; }
-.mulkiya-viewer-image-wrap { display: grid; place-items: center; min-height: 0; padding: 0 12px 12px; }
-.mulkiya-viewer-image-wrap img { display: block; width: 100%; max-height: calc(100dvh - 92px); border-radius: 12px; object-fit: contain; background: #18181a; }
+.mulkiya-viewer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px 10px 18px; }
+.mulkiya-viewer-head strong { min-width: 0; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.mulkiya-viewer-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
+.mulkiya-filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  background: #171718;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  cursor: pointer;
+  appearance: none;
+  transition: background .2s ease, color .2s ease;
+}
+.mulkiya-filter-toggle[aria-pressed="false"] { color: #3b3b3a; background: #e2e2de; }
+.mulkiya-filter-toggle:focus-visible { outline: 2px solid var(--saro-blue); outline-offset: 2px; }
+.mulkiya-viewer-head .camera-close { width: 38px; height: 38px; flex: 0 0 38px; color: #171718; background: #e2e2de; }
+.mulkiya-viewer-head .camera-close:hover { color: #fff; background: #171718; }
+.mulkiya-viewer-image-wrap { display: grid; place-items: center; min-height: 0; padding: 0 12px 10px; }
+.mulkiya-viewer-image-wrap img {
+  display: block;
+  width: 100%;
+  max-height: calc(100dvh - 146px);
+  border-radius: 12px;
+  object-fit: contain;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(17, 17, 18, .12);
+  filter: brightness(1.05) contrast(1.1) saturate(1.06);
+  transition: filter .25s ease;
+}
+.mulkiya-viewer-image-wrap.show-original img { filter: none; transition: none; }
+.mulkiya-viewer-note { margin: 0; padding: 0 16px 14px; color: #6f6f6d; font-size: 11px; line-height: 1.35; text-align: center; }
 
 .plate-logo {
   --plate-digit-font: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", Arial, sans-serif;
@@ -1601,13 +1633,44 @@ body:has(.intake-dialog[open]) { overflow: hidden; }
 .shj-en { font-size: 4.2cqw; font-weight: 700; letter-spacing: .3cqw; }
 .plate-sharjah .plate-digits { flex: 1; padding: 0 2.6cqw 0 0; }
 
-/* Ajman: letter code, three-line bilingual centre, number. */
-.ajm-code { display: flex; flex: 0 0 18%; align-items: center; justify-content: center; padding-left: 1cqw; font-family: var(--plate-digit-font); font-size: 18.8cqw; font-weight: 700; line-height: .8; }
-.ajm-emirate { display: flex; flex: 0 0 26.5%; flex-direction: column; align-items: center; justify-content: center; gap: .5cqw; line-height: 1; }
-.ajm-emirate .ar { font-size: 6.6cqw; line-height: 1.05; }
-.ajm-emirate .en { font-size: 3.7cqw; font-weight: 700; letter-spacing: .02cqw; }
-.ajm-emirate .ajm-city { font-size: 8cqw; }
-.plate-ajman .plate-digits { flex: 1; padding: 0 4.6cqw 0 1.2cqw; }
+/* Ajman: code letter + number on the left, UAE flag over the coloured
+   AJMAN wordmark on the right (matches the official long-plate layout). */
+.plate-face-ajman { position: relative; display: block; }
+.ajm-number {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3.5cqw;
+  right: 31.5cqw;
+  display: flex;
+  align-items: center;
+  gap: 2.3cqw;
+  font-size: 20.7cqw;
+}
+.ajm-number.ajm-number-long { font-size: 18.3cqw; gap: 1.9cqw; }
+.ajm-number.ajm-number-xlong { font-size: 14.8cqw; gap: 1.4cqw; }
+.ajm-code,
+.plate-ajman .ajm-number .plate-digits {
+  flex: 0 0 auto;
+  padding: 0;
+  font-family: var(--plate-digit-font);
+  font-size: 1em;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: .8;
+}
+.plate-ajman .ajm-number .plate-digits { letter-spacing: .012em; }
+.ajm-logo {
+  position: absolute;
+  top: 3.5cqw;
+  left: 70.1cqw;
+  display: block;
+  width: 26.5cqw;
+  height: auto;
+  max-width: none;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
 
 /* Umm Al Quwain: letter code, UAE flag above the Arabic emirate name. */
 .uaq-code { display: flex; flex: 0 0 17%; align-items: center; justify-content: center; padding-left: .8cqw; font-family: var(--plate-digit-font); font-size: 18.8cqw; font-weight: 700; line-height: .8; }
@@ -1633,12 +1696,51 @@ body:has(.intake-dialog[open]) { overflow: hidden; }
 .fuj-en { color: #171718; font-family: var(--plate-en-font); font-size: 2.6cqw; font-weight: 700; letter-spacing: .2cqw; line-height: 1; }
 .plate-fujairah .plate-digits { flex: 1; padding: 0 3.8cqw 0 1.2cqw; font-size: 18.8cqw; font-weight: 700; }
 
-/* Ras Al Khaimah (2025 series): Arabic wordmark, code letter, number. */
-.rak-name { display: flex; flex: 0 0 21%; flex-direction: column; align-items: center; justify-content: center; padding-left: .8cqw; font-size: 5.9cqw; line-height: 1.02; }
-.rak-name span:first-child { font-size: 6.3cqw; }
-.rak-name span:last-child { margin-top: -.3cqw; }
-.rak-code { display: flex; flex: 0 0 16%; align-items: center; justify-content: center; font-family: var(--plate-digit-font); font-size: 16.4cqw; font-weight: 700; line-height: .8; }
-.plate-ras-al-khaimah .plate-digits { flex: 1; padding: 0 4.6cqw 0 1.8cqw; font-size: 18.8cqw; font-weight: 700; }
+/* Ras Al Khaimah: black Arabic calligraphy emblem on the left, then the code
+   letter and number (matches the current RAK long plate). */
+.plate-face-rak { position: relative; display: block; }
+.rak-calligraphy {
+  position: absolute;
+  top: 1.5cqw;
+  left: 3.95cqw;
+  display: block;
+  width: 17.2cqw;
+  height: 16.34cqw;
+  max-width: none;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+.rak-code {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 26.25cqw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 8.2cqw;
+  font-family: var(--plate-digit-font);
+  font-size: 18.9cqw;
+  font-weight: 700;
+  line-height: .8;
+}
+.rak-code[data-length="2"] { font-size: 12.6cqw; }
+.rak-code[data-length="3"] { font-size: 9.4cqw; }
+.plate-ras-al-khaimah .plate-digits {
+  position: absolute;
+  top: 0;
+  right: 12.4cqw;
+  bottom: 0;
+  left: 46.5cqw;
+  padding: 0;
+  font-size: 18.9cqw;
+  font-weight: 700;
+  letter-spacing: 0;
+  transform: scaleX(.87);
+}
+.plate-ras-al-khaimah .plate-digits.plate-digits-long { font-size: 17.2cqw; }
+.plate-ras-al-khaimah .plate-digits.plate-digits-xlong { font-size: 14.6cqw; }
 
 /* Neutral fallback for legacy records whose emirate is missing. */
 .gen-code { display: flex; flex: 0 0 17%; align-items: center; justify-content: center; font-family: var(--plate-digit-font); font-size: 17.2cqw; font-weight: 700; line-height: .8; }
@@ -1682,7 +1784,10 @@ body:has(.intake-dialog[open]) { overflow: hidden; }
   .mulkiya-caption small { max-width: 100%; font-size: 9px; }
   .mulkiya-count { padding: 5px 6px; font-size: 8px; }
   .mulkiya-viewer-dialog { border-radius: 16px; }
-  .mulkiya-viewer-head { padding: 10px 10px 10px 14px; }
+  .mulkiya-viewer-head { padding: 10px 10px 8px 14px; }
+  .mulkiya-filter-toggle { height: 32px; padding: 0 11px; font-size: 10px; }
+  .mulkiya-viewer-head .camera-close { width: 34px; height: 34px; flex-basis: 34px; }
   .mulkiya-viewer-image-wrap { padding: 0 8px 8px; }
-  .mulkiya-viewer-image-wrap img { max-height: calc(100dvh - 80px); border-radius: 9px; }
+  .mulkiya-viewer-image-wrap img { max-height: calc(100dvh - 130px); border-radius: 9px; }
+  .mulkiya-viewer-note { padding: 0 12px 11px; font-size: 10px; }
 }

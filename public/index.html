@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=DM+Sans:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/saro.css?v=uae-plates-mulkiya-v1">
+  <link rel="stylesheet" href="/saro.css?v=uae-plates-mulkiya-v2">
 </head>
 <body class="saro-app">
   <div class="saro-shell">
@@ -185,9 +185,13 @@
         <div class="mulkiya-viewer">
           <div class="mulkiya-viewer-head">
             <strong id="mulkiyaViewerTitle">Scanned Mulkiya</strong>
-            <button id="closeMulkiyaViewer" class="camera-close" type="button" aria-label="Close Mulkiya image">×</button>
+            <div class="mulkiya-viewer-actions">
+              <button id="mulkiyaFilterToggle" class="mulkiya-filter-toggle" type="button" aria-pressed="true" aria-label="Toggle enhancement filter on the scanned Mulkiya image">Enhanced</button>
+              <button id="closeMulkiyaViewer" class="camera-close" type="button" aria-label="Close Mulkiya image">×</button>
+            </div>
           </div>
-          <div class="mulkiya-viewer-image-wrap"><img id="mulkiyaViewerImage" alt=""></div>
+          <div id="mulkiyaViewerStage" class="mulkiya-viewer-image-wrap"><img id="mulkiyaViewerImage" alt=""></div>
+          <p id="mulkiyaViewerNote" class="mulkiya-viewer-note">Original scan · display enhanced for easier reading</p>
         </div>
       </dialog>
 
@@ -245,7 +249,7 @@
     <a id="mobileProgressLink" href="#selectedIntake"><span aria-hidden="true">◷</span>Progress</a>
   </nav>
   <script src="/motion.js?v=saro-motion-v3"></script>
-  <script src="/plates.js?v=uae-plates-v1"></script>
-  <script src="/app.js?v=uae-plates-mulkiya-v1"></script>
+  <script src="/plates.js?v=uae-plates-v2"></script>
+  <script src="/app.js?v=uae-plates-mulkiya-v2"></script>
 </body>
 </html>

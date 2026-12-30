@@ -95,14 +95,16 @@
     }
 
     if (key === 'ajman') {
-      return `<div class="plate-face">
-        <div class="ajm-code"${codeAttr}>${esc(code)}</div>
-        <div class="ajm-emirate">
-          <span class="ar" lang="ar" dir="rtl">الإمارات</span>
-          <span class="en">UAE.AJMAN</span>
-          <span class="ar ajm-city" lang="ar" dir="rtl">عجمان</span>
+      // Ajman long plate: code letter + number on the left, UAE flag over the
+      // coloured AJMAN wordmark on the right (matches the official layout).
+      const digitCount = (String(number).match(/\d/g) || []).length;
+      const sizeClass = digitCount > 6 ? ' ajm-number-xlong' : digitCount > 5 ? ' ajm-number-long' : '';
+      return `<div class="plate-face plate-face-ajman">
+        <div class="ajm-number${sizeClass}">
+          <span class="ajm-code"${codeAttr}>${esc(code)}</span>
+          ${numberMarkup}
         </div>
-        ${numberMarkup}
+        <img class="ajm-logo" src="/ajman-flag-wordmark.png" alt="" draggable="false">
       </div>`;
     }
 
@@ -130,10 +132,12 @@
     }
 
     if (key === 'ras-al-khaimah') {
-      return `<div class="plate-face plate-face-modern">
+      // Ras Al Khaimah long plate: black Arabic calligraphy emblem on the left,
+      // then the code letter and number (matches the current RAK series).
+      return `<div class="plate-face plate-face-modern plate-face-rak">
         <i class="plate-inner-frame"></i>
-        <div class="rak-name ar" lang="ar" dir="rtl"><span>رأس</span><span>الخيمة</span></div>
-        <div class="rak-code"${codeAttr}>${esc(code)}</div>
+        <img class="rak-calligraphy" src="/rak-calligraphy.png" alt="" draggable="false">
+        <span class="rak-code"${codeAttr}>${esc(code)}</span>
         ${numberMarkup}
       </div>`;
     }

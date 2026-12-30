@@ -1066,7 +1066,26 @@ function closeMulkiyaViewer() {
   if (dialog?.open) dialog.close();
 }
 
+function setMulkiyaFilter(enhanced) {
+  const stage = $('#mulkiyaViewerStage');
+  const toggle = $('#mulkiyaFilterToggle');
+  const note = $('#mulkiyaViewerNote');
+  if (!stage || !toggle) return;
+  stage.classList.toggle('show-original', !enhanced);
+  toggle.setAttribute('aria-pressed', String(enhanced));
+  toggle.textContent = enhanced ? 'Enhanced' : 'Original';
+  if (note) {
+    note.textContent = enhanced
+      ? 'Original scan · display enhanced for easier reading'
+      : 'Showing the original scan exactly as captured';
+  }
+}
+
 $('#closeMulkiyaViewer')?.addEventListener('click', closeMulkiyaViewer);
+$('#mulkiyaFilterToggle')?.addEventListener('click', () => {
+  const toggle = $('#mulkiyaFilterToggle');
+  setMulkiyaFilter(toggle?.getAttribute('aria-pressed') !== 'true');
+});
 $('#mulkiyaViewerDialog')?.addEventListener('click', (event) => {
   if (event.target === event.currentTarget) closeMulkiyaViewer();
 });
@@ -1082,6 +1101,7 @@ document.addEventListener('click', (event) => {
     $('#mulkiyaViewerTitle').textContent = mulkiyaButton.dataset.mulkiyaTitle || 'Scanned Mulkiya';
     $('#mulkiyaViewerImage').src = mulkiyaButton.dataset.mulkiyaUrl;
     $('#mulkiyaViewerImage').alt = mulkiyaButton.dataset.mulkiyaTitle || 'Scanned Mulkiya';
+    setMulkiyaFilter(true);
     if (!dialog.open) dialog.showModal();
   }
 });
