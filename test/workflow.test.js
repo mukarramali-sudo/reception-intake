@@ -1,0 +1,181 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const crypto = require('node:crypto');
+const { PHOTO_SLOTS, workflowFor, photoEvidence, inspectionMatchesDetails } = require('../workflow');
+
+const details = () => ({
+  plate: { number: '12345', code: 'B', emirate: 'Ajman' },
+  vehicle: { make: 'HONDA', model: 'Accord', vin: '1HGCM82633A004352' },
+  owner: { nameEn: 'Test owner' },
+});
+const images = () => Object.fromEntries(PHOTO_SLOTS.map((slot) => [slot, { mime: 'image/jpeg', data: 'photo-bytes' }]));
+const inspection = () => ({
+  carPlateNumber: '12345', carPlateCode: 'B', carPlateEmirate: 'Ajman',
+  plateMatch: true, odometerKm: '123000',
+});
+const scanned = () => ({
+  id: 'INT-TEST', stage: 'driver', details: details(), crmSavedAt: '2026-12-30T10:00:00Z',
+  files: { mulkiyaFront: { data: 'card-front' }, mulkiyaBack: { data: 'card-back' } },
+  needsMulkiya: false, driverPhotos: [], inspection: null,
+});
+function serverHarness(initialRecords = [], fetch) {
+  const routes = new Map();
+  const app = {
+    use() {}, get(route, ...handlers) { routes.set(`GET ${route}`, handlers.at(-1)); },
+    post(route, ...handlers) { routes.set(`POST ${route}`, handlers.at(-1)); }, delete() {},
+  };
+  const express = () => app;
+  express.json = express.static = () => () => {};
+  const multer = () => ({ fields: () => () => {}, single: () => () => {} });
+  multer.memoryStorage = () => ({});
+  const module = { exports: {} };
+  const code = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
+  const context = {
+    module, Buffer, console, fetch, __dirname: '/test-intakes',
+    process: { env: fetch ? { SUPABASE_URL: 'https://example.invalid', SUPABASE_SECRET_KEY: 'test' } : {} },
+    require(name) {
+      if (name === 'express') return express;
+      if (name === 'cors') return () => () => {};
+      if (name === 'multer') return multer;
+      if (name === 'fs') return { readFileSync: () => JSON.stringify(initialRecords), mkdirSync() {}, writeFileSync() {} };
+      if (name === 'path') return path;
+      if (name === 'crypto') return crypto;
+      if (name === './workflow') return require('../workflow');
+      if (name === './vehicle-identity') return { enrichVehicleIdentity: async (value) => value };
+      if (name === './extractor') return { extractMulkia: async () => details(), inspectVehicle: async () => inspection() };
+      throw new Error(`Unexpected dependency: ${name}`);
+    },
+  };
+  vm.runInNewContext(code + '\nmodule.exports.test = { recordsReady, saveRecord, receptionProjection, customerProjection, createJob, findPendingDriverIntake, getRecords: () => records };', context);
+  return { routes, ...module.exports.test };
+}
+function response() {
+  return {
+    statusCode: 200, body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+    end() { return this; },
+  };
+}
+function scanRequest() {
+  return { files: Object.fromEntries(['front', 'back'].map((side) => [side, [{ mimetype: 'image/jpeg', buffer: Buffer.from(side) }]])) };
+}
+function pending(overrides = {}) {
+  return { ...scanned(), source: 'driver-no-mulkia', stage: 'mulkiya', needsMulkiya: true, files: images(), inspection: inspection(), ...overrides };
+}
+
+test('card scan alone has 0/5 vehicle photos and exactly two completed stages', () => {
+  const record = scanned();
+  const flow = workflowFor(record);
+  assert.equal(flow.photoCount, 0);
+  assert.equal(flow.progressPercent, 50);
+  assert.equal(flow.stageLabel, 'Awaiting vehicle photos');
+  assert.deepEqual(flow.stages.map((step) => step.state), ['complete', 'complete', 'upcoming', 'upcoming']);
+});
+test('metadata and stale job stage cannot substitute for uploaded images', () => {
+  const record = { ...scanned(), stage: 'job', jobNumber: 'JOB-OLD', jobCreatedAt: 'yesterday', inspection: inspection(), driverPhotos: PHOTO_SLOTS.map((slot) => ({ slot })) };
+  assert.equal(workflowFor(record).jobComplete, false);
+  assert.equal(workflowFor(record).stage, 'driver');
+  assert.equal(photoEvidence(record).count, 0);
+});
+test('full verified photo set and saved job complete all four stages', () => {
+  const record = { ...scanned(), files: images(), inspection: inspection(), stage: 'job', jobNumber: 'JOB-TEST', jobCreatedAt: 'now' };
+  assert.equal(workflowFor(record).progressPercent, 100);
+  assert.ok(workflowFor(record).stages.every((step) => step.state === 'complete'));
+});
+test('incomplete images, wrong plate and unread odometer never complete inspection', () => {
+  for (const record of [
+    { ...scanned(), files: { front: images().front }, inspection: inspection() },
+    { ...scanned(), files: images(), inspection: { ...inspection(), carPlateCode: 'A' } },
+    { ...scanned(), files: images(), inspection: { ...inspection(), odometerKm: null } },
+  ]) assert.equal(photoEvidence(record).verified, false);
+});
+test('exact plate identity rejects substring and emirate collisions', () => {
+  assert.equal(inspectionMatchesDetails({ carPlate: 'B123456' }, details()), false);
+  assert.equal(inspectionMatchesDetails({ ...inspection(), carPlateEmirate: 'Dubai' }, details()), false);
+  assert.equal(inspectionMatchesDetails({ ...inspection(), carPlateEmirate: null }, details(), true), false);
+  assert.equal(inspectionMatchesDetails({ ...inspection(), carPlateEmirate: 'عجمان' }, details(), true), true);
+});
+test('Mulkiya scan cannot attach unrelated pending driver images (self-match regression)', async () => {
+  const old = pending({ inspection: { ...inspection(), carPlateNumber: '99999' } });
+  const server = serverHarness([old]);
+  const res = response();
+  await server.routes.get('POST /api/scan-mulkia')(scanRequest(), res);
+  assert.equal(res.statusCode, 201);
+  assert.equal(res.body.linkedDriverPhotos, false);
+  assert.equal(res.body.intake.photoCount, 0);
+  assert.equal(res.body.intake.jobNumber, null);
+  assert.equal(res.body.intake.inspection, null);
+  assert.equal(server.getRecords().length, 2);
+  assert.equal(server.getRecords()[1].inspection.carPlateNumber, '99999');
+  assert.equal(res.body.intake.mulkiyaPhotos.filter((p) => p.available).length, 2);
+});
+test('matching existing driver photos still link and create the job', async () => {
+  const server = serverHarness([pending()]);
+  const res = response();
+  await server.routes.get('POST /api/scan-mulkia')(scanRequest(), res);
+  assert.equal(res.statusCode, 201);
+  assert.equal(res.body.linkedDriverPhotos, true);
+  assert.equal(res.body.intake.photosComplete, true);
+  assert.equal(res.body.intake.jobComplete, true);
+  assert.equal(server.getRecords().length, 1);
+});
+test('ambiguous and incomplete pending records are not auto-linked', () => {
+  assert.equal(serverHarness([pending(), pending({ id: 'INT-OTHER' })]).findPendingDriverIntake(details()), null);
+  assert.equal(serverHarness([pending({ files: {} })]).findPendingDriverIntake(details()), null);
+});
+test('historically mismatched links are shown as pending without deleting source photos', () => {
+  const record = { ...pending(), source: 'driver-inspection-linked', needsMulkiya: false, stage: 'job', jobNumber: 'JOB-OLD', jobCreatedAt: 'now', inspection: { ...inspection(), carPlateNumber: '99999' } };
+  const server = serverHarness();
+  const projected = server.receptionProjection(record);
+  assert.equal(projected.stage, 'driver');
+  assert.equal(projected.photoCount, 0);
+  assert.equal(projected.inspection, null);
+  assert.equal(projected.jobNumber, null);
+  assert.ok(projected.driverPhotos.every((p) => !p.available && !p.url));
+  assert.equal(Object.keys(record.files).length, 5);
+  const customer = JSON.stringify(server.customerProjection(record));
+  for (const privateValue of ['1HGCM82633A004352', 'Test owner', 'photo-bytes', 'vinLookup', 'mulkiyaPhotos']) {
+    assert.equal(customer.includes(privateValue), false);
+  }
+});
+test('job creation gate rejects scan-only records', () => {
+  assert.throws(() => serverHarness().createJob(scanned()), /all five vehicle photos/);
+});
+
+test('database must acknowledge the correct row before the intake becomes visible', async () => {
+  let result;
+  const server = serverHarness([], async (url, options) => {
+    if (!options.method) return { ok: true, json: async () => [] };
+    assert.equal(server.getRecords().length, 0);
+    const row = JSON.parse(options.body);
+    assert.ok(row.files.mulkiyaFront.data);
+    assert.equal(row.record.files, undefined);
+    return { ok: !!result, json: async () => result };
+  });
+  await server.recordsReady;
+  for (result of [null, [], [{ id: 'other', rev: 1 }], [{ id: 'INT-TEST', rev: 2 }]]) {
+    await assert.rejects(server.saveRecord(scanned()), /did not confirm/);
+    assert.equal(server.getRecords().length, 0);
+  }
+  result = [{ id: 'INT-TEST', rev: 1 }];
+  await server.saveRecord(scanned());
+  assert.equal(workflowFor(server.getRecords()[0]).stages[1].label, 'Saved to database');
+});
+
+test('failed update keeps the previous version and its photo status', async () => {
+  const server = serverHarness([], async (url, options) => {
+    if (!options.method) return { ok: true, json: async () => [{ record: scanned(), rev: 7 }] };
+    assert.equal(options.method, 'PATCH');
+    assert.match(url, /rev=eq.7/);
+    return { ok: false };
+  });
+  await server.recordsReady;
+  const old = server.getRecords()[0];
+  await assert.rejects(server.saveRecord({ ...old, files: images() }, old), /did not confirm/);
+  assert.equal(server.getRecords()[0], old);
+  assert.equal(photoEvidence(old).count, 0);
+});
