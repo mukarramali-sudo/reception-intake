@@ -146,6 +146,34 @@ test('job creation gate rejects scan-only records', () => {
   assert.throws(() => serverHarness().createJob(scanned()), /all five vehicle photos/);
 });
 
+test('OCR arrows use the requested image and reject conflicting or invalid field locations', async t => {
+  const oldKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = 'test-only';
+  t.after(() => {
+    if (oldKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = oldKey;
+    delete require.cache[require.resolve('../extractor')];
+  });
+  const { locateMulkiyaFields } = require('../extractor');
+  const box = [410, 90, 450, 610];
+  const fields = [
+    { key: 'chassisNo', text: '1HGCM82633A004352', box_2d: box },
+    { key: 'plateNumber', text: '99999', box_2d: box },
+    { key: 'plateCode', text: 'B', box_2d: [-1, 10, 60, 100] },
+    { key: 'owner', text: 'Test owner', box_2d: [450, 10, 410, 110] },
+    { key: 'model', text: 'Accord', box_2d: [0, 0, 1000, 1000] },
+    { key: 'unknown', text: 'ignored', box_2d: box },
+  ];
+  t.mock.method(global, 'fetch', async (url, options) => {
+    const content = JSON.parse(options.body).messages[1].content;
+    assert.equal(content[1].text, 'Mulkiya back');
+    assert.equal(content[2].image_url.url, 'data:image/jpeg;base64,YmFjaw==');
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ fields }) } }] });
+  });
+  const result = await locateMulkiyaFields({ mime: 'image/jpeg', data: 'YmFjaw==' }, 'back', details());
+  assert.deepEqual(result, { chassisNo: box });
+});
+
 test('database must acknowledge the correct row before the intake becomes visible', async () => {
   let result;
   const server = serverHarness([], async (url, options) => {
