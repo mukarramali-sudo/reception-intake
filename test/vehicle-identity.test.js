@@ -4,10 +4,17 @@ const assert = require('node:assert/strict');
 const VIN = '1HGCM82633A004352'; // NHTSA's public example VIN.
 const details = () => ({ vehicle: { vin: VIN, chassisNo: VIN, make: 'Honda', model: 'Accord', year: 2003 }, plate: { number: '12345' } });
 function setup(t, data) {
+  const previous = process.env.AUTO_DEV_API_KEY;
+  delete process.env.AUTO_DEV_API_KEY;
+  t.after(() => {
+    if (previous === undefined) delete process.env.AUTO_DEV_API_KEY;
+    else process.env.AUTO_DEV_API_KEY = previous;
+  });
   delete require.cache[require.resolve('../vehicle-identity')];
   const calls = [];
   t.mock.method(global, 'fetch', async (url, options) => {
     calls.push({ url, options });
+    if (typeof data === 'function') return data(url, options);
     if (data instanceof Error) throw data;
     return { ok: true, json: async () => ({ Results: [{ VIN, ErrorCode: '0', Make: 'HONDA', Model: 'Accord', ModelYear: '2003', Trim: 'EX-V6', ...data }] }) };
   });
@@ -23,6 +30,49 @@ test('successful VIN decode displays the actual trim and source, preserving orig
   assert.equal(result.vehicle.vin, VIN);
   assert.equal(input.vehicle.variant, undefined);
   assert.equal(calls[0].url, `https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValuesExtended/${VIN}?format=json`);
+});
+
+function fallback(t, overrides = {}, status = 200, primary = {}) {
+  const harness = setup(t, url => {
+    if (url.startsWith('https://vpic.')) return {
+      ok: true, json: async () => ({ Results: [{ VIN, ErrorCode: '5', ...primary }] }),
+    };
+    return { status, json: async () => ({
+      vin: VIN, vinValid: true, ambiguous: false, yearAmbiguous: false,
+      make: 'Honda', model: 'Accord', vehicle: { year: 2003 }, trim: 'EX-V6', ...overrides,
+    }) };
+  });
+  process.env.AUTO_DEV_API_KEY = 'test-only';
+  return harness;
+}
+
+test('optional international fallback sends only VIN, authenticates and reuses result', async t => {
+  const { enrichVehicleIdentity, calls } = fallback(t);
+  const result = await enrichVehicleIdentity(details());
+  assert.equal(result.vehicle.variantSource, 'Auto.dev');
+  assert.equal(result.vehicle.variant, 'EX-V6');
+  await enrichVehicleIdentity(details());
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].url, `https://api.auto.dev/vin/${VIN}`);
+  assert.equal(calls[1].options.headers.Authorization, 'Bearer test-only');
+  assert.equal(calls[1].options.body, undefined);
+});
+for (const [name, fields, status] of [
+  ['ambiguous', { ambiguous: true }], ['wrong VIN', { vin: '1HGCM82633A004353' }],
+  ['wrong model', { model: 'Civic' }], ['wrong year', { vehicle: { year: 2020 } }],
+  ['partial', {}, 207], ['quota exhausted', {}, 429], ['empty trim', { trim: null }],
+]) {
+  test(`international fallback rejects ${name}`, async t => {
+    const { enrichVehicleIdentity } = fallback(t, fields, status);
+    assert.equal((await enrichVehicleIdentity(details())).vehicle.variant, null);
+  });
+}
+test('confirmed primary trim costs no fallback calls', async t => {
+  const { enrichVehicleIdentity, calls } = fallback(t, {}, 200, {
+    ErrorCode: '0', Make: 'Honda', Model: 'Accord', Trim: 'EX',
+  });
+  assert.equal((await enrichVehicleIdentity(details())).vehicle.variant, 'EX');
+  assert.equal(calls.length, 1);
 });
 test('missing, short, forbidden-character and conflicting VINs never send a request', async (t) => {
   const { enrichVehicleIdentity, calls } = setup(t, {});
