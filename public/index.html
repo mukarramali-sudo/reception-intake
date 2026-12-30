@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=DM+Sans:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/saro.css?v=workflow-vin-v3">
+  <link rel="stylesheet" href="/saro.css?v=card-details-1">
 </head>
 <body class="saro-app">
   <div class="saro-shell">
@@ -190,8 +190,14 @@
               <button id="closeMulkiyaViewer" class="camera-close" type="button" aria-label="Close Mulkiya image">×</button>
             </div>
           </div>
-          <div id="mulkiyaViewerStage" class="mulkiya-viewer-image-wrap"><img id="mulkiyaViewerImage" alt=""></div>
-          <p id="mulkiyaViewerNote" class="mulkiya-viewer-note">Original scan · display enhanced for easier reading</p>
+          <div class="mulkiya-viewer-body">
+            <div class="mulkiya-scan">
+              <div id="mulkiyaViewerStage" class="mulkiya-viewer-image-wrap"><img id="mulkiyaViewerImage" alt=""></div>
+              <div id="mulkiyaSides" aria-label="Card side" role="group"></div>
+              <p id="mulkiyaViewerNote" class="mulkiya-viewer-note"></p>
+            </div>
+            <section id="mulkiyaDetails" aria-label="Registration details"></section>
+          </div>
         </div>
       </dialog>
 
@@ -250,6 +256,6 @@
   </nav>
   <script src="/motion.js?v=saro-motion-v3"></script>
   <script src="/plates.js?v=uae-plates-v2"></script>
-  <script src="/app.js?v=workflow-vin-v4"></script>
+  <script src="/app.js?v=card-details-1"></script>
 </body>
 </html>

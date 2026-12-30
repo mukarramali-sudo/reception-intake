@@ -1431,7 +1431,7 @@ body:has(.intake-dialog[open]) { overflow: hidden; }
 }
 
 .mulkiya-count { flex-shrink: 0; color: #35507a; background: #edf3ff; }
-.mulkiya-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.mulkiya-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 176px)); gap: 10px; }
 .mulkiya-card {
   position: relative;
   display: flex;
@@ -1452,7 +1452,9 @@ body:has(.intake-dialog[open]) { overflow: hidden; }
 .mulkiya-card:hover { border-color: #d0d0ce; box-shadow: 0 12px 28px rgba(17, 17, 18, .09); transform: translateY(-1px); }
 .mulkiya-card:focus-visible { outline: 2px solid var(--saro-blue); outline-offset: 2px; }
 .mulkiya-thumb { position: relative; display: block; overflow: hidden; width: 100%; aspect-ratio: 1.6 / 1; border-radius: 9px; background: #f4f4f1; }
-.mulkiya-thumb img { display: block; width: 100%; height: 100%; object-fit: contain; filter: brightness(1.05) contrast(1.1) saturate(1.06); transition: filter .2s ease; }
+.mulkiya-thumb img, .mulkiya-thumb canvas { display: block; width: 100%; height: 100%; object-fit: cover; filter: brightness(1.05) contrast(1.1) saturate(1.06); }
+.mulkiya-thumb:has(canvas) img, .mulkiya-viewer-image-wrap:not(.show-original):has(canvas) img,
+.mulkiya-viewer-image-wrap.show-original canvas { display: none; }
 .mulkiya-tag { position: absolute; top: 8px; left: 8px; padding: 4px 7px; border-radius: 999px; color: #fff; background: rgba(17, 17, 18, .72); font-size: 8px; font-weight: 800; letter-spacing: .09em; line-height: 1; backdrop-filter: blur(6px); }
 .mulkiya-zoom { position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; color: #111; background: rgba(255, 255, 255, .94); box-shadow: 0 4px 12px rgba(0, 0, 0, .16); font-size: 13px; font-weight: 800; line-height: 1; }
 .mulkiya-caption { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; padding: 0 2px 1px; }
@@ -1498,7 +1500,7 @@ body:has(.intake-dialog[open]) { overflow: hidden; }
 .mulkiya-viewer-head .camera-close { width: 38px; height: 38px; flex: 0 0 38px; color: #171718; background: #e2e2de; }
 .mulkiya-viewer-head .camera-close:hover { color: #fff; background: #171718; }
 .mulkiya-viewer-image-wrap { display: grid; place-items: center; min-height: 0; padding: 0 12px 10px; }
-.mulkiya-viewer-image-wrap img {
+.mulkiya-viewer-image-wrap img, .mulkiya-viewer-image-wrap canvas {
   display: block;
   width: 100%;
   max-height: calc(100dvh - 146px);
@@ -1511,6 +1513,39 @@ body:has(.intake-dialog[open]) { overflow: hidden; }
 }
 .mulkiya-viewer-image-wrap.show-original img { filter: none; transition: none; }
 .mulkiya-viewer-note { margin: 0; padding: 0 16px 14px; color: #6f6f6d; font-size: 11px; line-height: 1.35; text-align: center; }
+.mulkiya-viewer-body { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr); align-items: start; overflow: auto; overscroll-behavior: contain; padding: 4px 14px 14px; gap: 14px; }
+.mulkiya-scan { position: sticky; top: 0; min-width: 0; }
+.mulkiya-scan .mulkiya-viewer-image-wrap { padding: 0; }
+.mulkiya-scan .mulkiya-viewer-image-wrap :is(img,canvas) { min-width: 0; max-height: max(180px, calc(100dvh - 210px)); }
+#mulkiyaSides { display: flex; gap: 4px; margin: 12px auto; width: fit-content; background: #e5e5e1; padding: 3px; border-radius: 30px; }
+#mulkiyaSides button { border: 0; border-radius: 24px; padding: 9px 23px; color: #454545; background: transparent; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+#mulkiyaSides [aria-pressed="true"] { color: white; background: #171718; }
+#mulkiyaDetails { padding: 16px; background: white; border-radius: 14px; min-width: 0; font-size: 13px; }
+#mulkiyaDetails .plate-logo { width: 100%; margin: 16px 0; }
+.plate-key { margin: 12px 0 18px; }
+.plate-key-top, .plate-key-bottom { display: grid; grid-template-columns: 1fr 1.3fr; gap: 6px; }
+.plate-key-bottom { grid-template-columns: .8fr 1fr 1.2fr; }
+.plate-callout { --accent: #1167ce; position: relative; display: flex; gap: 5px; padding: 7px 5px; border: 1px solid #e7e7e5; border-radius: 8px; color: #656565; font-size: 10px; line-height: 1.35; overflow-wrap: anywhere; }
+.plate-key-top :nth-child(2).plate-callout { --accent: #008579; }
+.plate-key-bottom .plate-callout:first-child { --accent: #a76c00; }
+.plate-key-bottom .plate-callout:nth-child(2) { --accent: #d04030; }
+.plate-callout b { flex: none; width: 16px; height: 16px; border-radius: 50%; text-align: center; line-height: 16px; background: var(--accent); color: white; }
+.plate-callout strong { display: block; margin-top: 2px; font-size: 11px; color: #171718; }
+.plate-callout::after { content: ''; position: absolute; left: 50%; top: 100%; height: 17px; border-left: 2px dotted var(--accent); }
+.plate-key-bottom .plate-callout::after { top: auto; bottom: 100%; }
+@media (width < 410px), (760px <= width < 865px) {
+  .plate-key-bottom .plate-callout { display: grid; align-content: start; justify-items: center; text-align: center; }
+}
+#mulkiyaDetails dl { margin: 0; }
+#mulkiyaDetails dl div { display: grid; grid-template-columns: 38% 1fr; gap: 8px; padding: 9px 0; border-top: 1px solid #ededeb; line-height: 1.35; overflow-wrap: anywhere; }
+#mulkiyaDetails dt { color: #656563; }
+#mulkiyaDetails dd { margin: 0; text-align: right; font-weight: 700; }
+@media (width < 760px) {
+  .mulkiya-viewer-body { display: block; padding: 4px 10px 10px; }
+  .mulkiya-scan { position: static; }
+  .mulkiya-scan .mulkiya-viewer-image-wrap :is(img,canvas) { max-height: 40dvh; }
+  #mulkiyaDetails { font-size: 12px; padding: 12px; }
+}
 
 .plate-logo {
   --plate-digit-font: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", Arial, sans-serif;

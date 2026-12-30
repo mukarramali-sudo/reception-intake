@@ -838,10 +838,8 @@ function renderSelectedIntake(record = selectedRecord()) {
         <button type="button" class="mulkiya-card" data-mulkiya-url="${esc(photo.url)}" data-mulkiya-title="${esc(photo.title)}" aria-label="Enlarge ${esc(photo.title)}">
           <span class="mulkiya-thumb">
             <img src="${esc(photo.url)}" alt="${esc(photo.title)}" loading="lazy">
-            <span class="mulkiya-tag">${esc(photo.tag)}</span>
-            <span class="mulkiya-zoom" aria-hidden="true">↗</span>
           </span>
-          <span class="mulkiya-caption"><strong>${esc(photo.label)}</strong><small>${esc(photo.hint)}</small></span>
+          <span class="mulkiya-caption"><strong>${esc(photo.label)}</strong><span aria-hidden="true">↗</span></span>
         </button>
       `).join('')}
     </div>
@@ -1115,6 +1113,128 @@ function closeMulkiyaViewer() {
   if (dialog?.open) dialog.close();
 }
 
+// Look for four strong straight edges with the proportions of an ID-1 card.
+// Only crop a display copy. An uncertain detection leaves the full scan available.
+function cardBounds(image) {
+  const sample = document.createElement('canvas');
+  const scale = 240 / Math.max(image.naturalWidth, image.naturalHeight);
+  const w = sample.width = Math.round(image.naturalWidth * scale);
+  const h = sample.height = Math.round(image.naturalHeight * scale);
+  if (Math.min(w, h) < 60) return null;
+  const ctx = sample.getContext('2d');
+  ctx.drawImage(image, 0, 0, w, h);
+  const pixels = ctx.getImageData(0, 0, w, h).data;
+  const columns = new Uint16Array(w);
+  const rows = new Uint16Array(h);
+  for (let y = 2; y < h - 2; y++) {
+    for (let x = 2; x < w - 2; x++) {
+      const i = 4 * (y * w + x) + 1;
+      if (Math.abs(pixels[i - 8] - pixels[i + 8]) > 32) columns[x]++;
+      if (Math.abs(pixels[i - 8 * w] - pixels[i + 8 * w]) > 32) rows[y]++;
+    }
+  }
+  function peaks(lines) {
+    const candidates = [];
+    for (const i of Array.from(lines.keys()).sort((a, b) => lines[b] - lines[a])) {
+      if (!lines[i] || candidates.length === 10) break;
+      if (candidates.every(j => Math.abs(j - i) > 5)) candidates.push(i);
+    }
+    return candidates.sort((a, b) => a - b);
+  }
+  const xs = peaks(columns);
+  const ys = peaks(rows);
+  let best = 0;
+  let bounds = null;
+  for (const left of xs) for (const right of xs) {
+    const width = right - left;
+    if (width < w * .45) continue;
+    for (const top of ys) for (const bottom of ys) {
+      const height = bottom - top;
+      if (height < h * .16 || Math.abs(width / height - 1.586) > .15) continue;
+      const strength = Math.min(columns[left] / height, columns[right] / height,
+        rows[top] / width, rows[bottom] / width);
+      const score = Math.min(1, strength) * width * height;
+      if (strength < .58 || score <= best) continue;
+      best = score;
+      const x = Math.max(0, left - 4);
+      const y = Math.max(0, top - 4);
+      bounds = [x, y, Math.min(w, right + 4) - x, Math.min(h, bottom + 4) - y]
+        .map((v, i) => v * (i % 2 ? image.naturalHeight / h : image.naturalWidth / w));
+    }
+  }
+  return bounds;
+}
+
+document.addEventListener('load', event => {
+  const image = event.target;
+  if (!image.matches?.('.mulkiya-thumb img, #mulkiyaViewerImage')) return;
+  const frame = image.parentElement;
+  frame.querySelector('canvas')?.remove();
+  if (new URL(image.src).origin !== location.origin) return;
+  const bounds = cardBounds(image);
+  if (!bounds) return;
+  const cropped = document.createElement('canvas');
+  cropped.width = Math.min(Math.round(bounds[2]), image.id ? 1500 : 400);
+  cropped.height = Math.round(cropped.width * bounds[3] / bounds[2]);
+  cropped.setAttribute('role', 'img');
+  cropped.setAttribute('aria-label', image.alt);
+  cropped.getContext('2d').drawImage(image, ...bounds, 0, 0, cropped.width, cropped.height);
+  frame.append(cropped);
+}, true);
+
+function showMulkiya(record, url) {
+  const customer = record.customer || record;
+  const plate = customer.plate || {};
+  const owner = record.owner || {};
+  const vehicle = record.vehicle || {};
+  const registration = record.registration || {};
+  const photos = record.mulkiyaPhotos.filter(photo => photo.available && photo.url);
+  const fields = [
+    ['Owner', owner.nameEn || owner.nameAr || owner.name],
+    ['Traffic file no.', owner.trafficFileNo], ['Registration no.', registration.registrationNo],
+    ['Issue date', registration.issueDate], ['Expiry date', registration.expiryDate],
+    ['Vehicle', vehicle.label], [vehicle.vinLookup?.status === 'series' ? 'Series' : 'Variant / trim', vehicle.variant],
+    ['Model year', vehicle.year], ['Colour', vehicle.color], ['Vehicle type', englishBodyType(vehicle.bodyType)],
+    ['Chassis no.', vehicle.chassisNo || vehicle.vin], ['Engine no.', vehicle.engineNo],
+  ];
+  const callouts = [
+    ['Emirate', customer.city], ['Country', 'United Arab Emirates'],
+    ['Code', plate.code], ['Plate number', plate.number], ['Plate type', plate.category],
+  ];
+  const callout = i => `<div class="plate-callout"><b>${i + 1}</b><span>${callouts[i][0]}
+    <strong>${esc(callouts[i][1] || 'Not recorded')}</strong></span></div>`;
+  $('#mulkiyaDetails').innerHTML = `<strong>Plate No.</strong>
+    <div class="plate-key">
+      <div class="plate-key-top">${callout(0)}${callout(1)}</div>
+      ${plateLogo(plate, customer.city)}
+      <div class="plate-key-bottom">${callout(2)}${callout(3)}${callout(4)}</div>
+    </div>
+    <dl>${fields.filter(([, value]) => value).map(([label, value]) =>
+      `<div><dt>${esc(label)}</dt><dd dir="auto">${esc(value)}</dd></div>`).join('')}</dl>`;
+  const sides = $('#mulkiyaSides');
+  sides.replaceChildren();
+  const image = $('#mulkiyaViewerImage');
+  function choose(photo) {
+    const title = photo.side === 'back' ? 'Mulkiya back' : 'Mulkiya front';
+    $('#mulkiyaViewerTitle').textContent = title;
+    $('#mulkiyaViewerStage canvas')?.remove();
+    image.alt = title;
+    image.src = photo.url;
+    [...sides.children].forEach((button, i) => button.setAttribute('aria-pressed', String(photos[i] === photo)));
+  }
+  for (const photo of photos) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = photo.side === 'back' ? 'Back' : 'Front';
+    button.onclick = () => choose(photo);
+    sides.append(button);
+  }
+  choose(photos.find(photo => photo.url === url));
+  setMulkiyaFilter(true);
+  $('#mulkiyaViewerDialog').showModal();
+  $('.mulkiya-viewer-body').scrollTop = 0;
+}
+
 function setMulkiyaFilter(enhanced) {
   const stage = $('#mulkiyaViewerStage');
   const toggle = $('#mulkiyaFilterToggle');
@@ -1125,12 +1245,18 @@ function setMulkiyaFilter(enhanced) {
   toggle.textContent = enhanced ? 'Enhanced' : 'Original';
   if (note) {
     note.textContent = enhanced
-      ? 'Original scan · display enhanced for easier reading'
+      ? 'Enhanced view · select Enhanced to see the original'
       : 'Showing the original scan exactly as captured';
   }
 }
 
 $('#closeMulkiyaViewer')?.addEventListener('click', closeMulkiyaViewer);
+$('#mulkiyaViewerDialog').addEventListener('close', () => {
+  $('#mulkiyaViewerImage').removeAttribute('src');
+  $('#mulkiyaViewerStage canvas')?.remove();
+  $('#mulkiyaDetails').replaceChildren();
+  $('#mulkiyaSides').replaceChildren();
+});
 $('#mulkiyaFilterToggle')?.addEventListener('click', () => {
   const toggle = $('#mulkiyaFilterToggle');
   setMulkiyaFilter(toggle?.getAttribute('aria-pressed') !== 'true');
@@ -1147,13 +1273,9 @@ document.addEventListener('click', (event) => {
   if (recordButton) selectRecord(recordButton.dataset.recordId);
   const mulkiyaButton = event.target.closest('[data-mulkiya-url]');
   if (mulkiyaButton) {
-    const dialog = $('#mulkiyaViewerDialog');
-    if (!dialog) return;
-    $('#mulkiyaViewerTitle').textContent = mulkiyaButton.dataset.mulkiyaTitle || 'Scanned Mulkiya';
-    $('#mulkiyaViewerImage').src = mulkiyaButton.dataset.mulkiyaUrl;
-    $('#mulkiyaViewerImage').alt = mulkiyaButton.dataset.mulkiyaTitle || 'Scanned Mulkiya';
-    setMulkiyaFilter(true);
-    if (!dialog.open) dialog.showModal();
+    const record = selectedRecord();
+    const url = mulkiyaButton.dataset.mulkiyaUrl;
+    if (record?.mulkiyaPhotos?.some(photo => photo.available && photo.url === url)) showMulkiya(record, url);
   }
 });
 async function signOut() {
