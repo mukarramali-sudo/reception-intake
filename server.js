@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
-const { extractMulkia, verifyMulkia, inspectVehicle } = require('./extractor');
+const { extractMulkia, verifyMulkia, inspectVehicle, locateMulkiyaFields } = require('./extractor');
 const { PHOTO_SLOTS, inspectionMatchesDetails, photoEvidence, workflowFor } = require('./workflow');
 const { enrichVehicleIdentity } = require('./vehicle-identity');
 
@@ -837,6 +837,25 @@ app.get('/api/intakes/:id/photos/:slot', requireReception, (request, response) =
   response.setHeader('Cache-Control', 'private, max-age=300');
   response.type(file.mime || 'image/jpeg');
   response.send(Buffer.from(file.data, 'base64'));
+});
+
+// Keep positions private and tied to the exact stored image, including for older scans.
+const fieldMaps = new WeakMap();
+app.post('/api/intakes/:id/mulkiya/:side/fields', requireReception, async (request, response) => {
+  const record = records.find(item => item.id === request.params.id);
+  const { side } = request.params;
+  const file = side === 'front' ? record?.files?.mulkiyaFront
+    : side === 'back' ? record?.files?.mulkiyaBack : null;
+  if (!file?.data) return response.status(404).json({ error: 'Card side unavailable.' });
+  response.setHeader('Cache-Control', 'private, no-store');
+  try {
+    if (!fieldMaps.has(file)) fieldMaps.set(file, locateMulkiyaFields(file, side, record.details));
+    const positions = await fieldMaps.get(file);
+    response.json({ positions });
+  } catch {
+    fieldMaps.delete(file);
+    response.status(502).json({ error: 'Unable to locate the printed fields.' });
+  }
 });
 
 app.get('/api/intakes/:id/mulkiya/:side', requireReception, (request, response) => {
