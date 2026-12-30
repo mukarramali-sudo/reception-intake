@@ -755,7 +755,7 @@ function renderSelectedIntake(record = selectedRecord()) {
   const lookup = vehicle.vinLookup;
   const variantLabel = vehicle.variant || 'Not confirmed by VIN';
   const variantHint = state.variantInFlight.has(record.id) ? 'Checking chassis…'
-    : lookup?.status === 'confirmed' ? 'Trim confirmed · NHTSA vPIC'
+    : lookup?.status === 'confirmed' ? `Trim confirmed · ${lookup.source === 'Auto.dev' ? 'Powered by Auto.dev' : 'NHTSA vPIC'}`
       : lookup?.status === 'series' ? 'Series identified · exact trim not supplied'
         : lookup?.status === 'missing' ? 'Chassis number not read'
           : lookup?.status === 'invalid' ? 'A complete 17-character VIN is needed'
