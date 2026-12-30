@@ -5,6 +5,8 @@ const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
 const { extractMulkia, verifyMulkia, inspectVehicle } = require('./extractor');
+const { PHOTO_SLOTS, inspectionMatchesDetails, photoEvidence, workflowFor } = require('./workflow');
+const { enrichVehicleIdentity } = require('./vehicle-identity');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3030);
@@ -24,13 +26,6 @@ const SESSION_TTL = 8 * 60 * 60 * 1000;
 const SESSION_SECRET = process.env.SESSION_SECRET
   || crypto.createHash('sha256').update(`${RECEPTION_PASSWORD}|${__dirname}`).digest('hex');
 
-const STAGES = [
-  { key: 'mulkiya', label: 'Card scanned', shortLabel: 'Card' },
-  { key: 'crm', label: 'Saved to CRM', shortLabel: 'CRM' },
-  { key: 'driver', label: 'Vehicle photos', shortLabel: 'Photos' },
-  { key: 'job', label: 'Job request', shortLabel: 'Job' },
-];
-
 function loadRecords() {
   try {
     return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
@@ -39,12 +34,22 @@ function loadRecords() {
   }
 }
 
-let records = loadRecords();
+const database = Boolean(SUPABASE_URL && SUPABASE_SECRET_KEY);
+let records = database ? [] : loadRecords().map(record => ({
+  ...record, crmSavedAt: null, localSavedAt: record.createdAt || now(),
+}));
+let storageReady = false;
+const saving = new Set();
 
 async function loadPersistentRecords() {
-  if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) return;
+  if (!database) {
+    if (process.env.NODE_ENV === 'production' || process.env.RENDER || SUPABASE_URL || SUPABASE_SECRET_KEY) {
+      throw new Error('Database configuration missing.');
+    }
+    return;
+  }
   const response = await fetch(
-    `${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?select=id,created_at,record,files&order=created_at.desc&limit=1000`,
+    `${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?select=id,rev,created_at,record,files&order=created_at.desc&limit=1000`,
     {
       headers: {
         apikey: SUPABASE_SECRET_KEY,
@@ -66,55 +71,61 @@ async function loadPersistentRecords() {
           ? row.record.files
           : {},
       id: row.record?.id || row.id,
+      rev: row.rev,
+      crmSavedAt: row.record?.crmSavedAt || row.created_at || now(),
       createdAt: row.record?.createdAt || row.created_at || now(),
     }))
     .filter((record) => record.id);
 }
 
-const recordsReady = loadPersistentRecords().catch((error) => {
+const recordsReady = loadPersistentRecords().then(() => { storageReady = true; }).catch((error) => {
   console.error('[storage-load]', error.message);
 });
 
-async function persistRecords() {
-  if (SUPABASE_URL && SUPABASE_SECRET_KEY) {
-    if (!records.length) return;
-    const response = await fetch(`${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}`, {
-      method: 'POST',
-      headers: {
-        apikey: SUPABASE_SECRET_KEY,
-        Authorization: `Bearer ${SUPABASE_SECRET_KEY}`,
-        'Content-Type': 'application/json',
-        Prefer: 'resolution=merge-duplicates,return=minimal',
-      },
-      body: JSON.stringify(records.map((record) => {
-        const { files = {}, ...recordWithoutFiles } = record;
-        return {
-          id: record.id,
-          rev: Number(record.rev || 0) + 1,
-          created_at: record.createdAt || now(),
-          record: recordWithoutFiles,
-          files,
-        };
-      })),
-    });
-    if (!response.ok) {
-      throw new Error(`Supabase save failed (${response.status}).`);
-    }
-    records.forEach((record) => {
-      record.rev = Number(record.rev || 0) + 1;
-    });
-    return;
-  }
+function writeLocal(list) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(DATA_FILE, JSON.stringify(records, null, 2));
+  fs.writeFileSync(DATA_FILE, JSON.stringify(list));
+}
+
+// Publish a draft only once storage acknowledges this exact intake and revision.
+async function saveRecord(record, previous) {
+  const { id } = record;
+  if (saving.has(id) || records.find(item => item.id === id) !== previous) {
+    throw Object.assign(new Error('Intake changed. Refresh and try again.'), { status: 409 });
+  }
+  saving.add(id);
+  try {
+    record.rev = Number(previous?.rev || 0) + 1;
+    if (database) {
+      record.crmSavedAt ||= now();
+      const { files, ...metadata } = record;
+      const filter = previous ? `&id=eq.${encodeURIComponent(id)}&rev=eq.${previous.rev}` : '';
+      const response = await fetch(`${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?select=id,rev${filter}`, {
+        method: previous ? 'PATCH' : 'POST',
+        headers: {
+          apikey: SUPABASE_SECRET_KEY, Authorization: `Bearer ${SUPABASE_SECRET_KEY}`,
+          'Content-Type': 'application/json', Prefer: 'return=representation',
+        },
+        body: JSON.stringify({ id, rev: record.rev, created_at: record.createdAt, record: metadata, files }),
+      });
+      const rows = response.ok && await response.json();
+      if (rows?.length !== 1 || rows[0].id !== id || Number(rows[0].rev) !== record.rev) {
+        throw new Error('Database did not confirm the save. Refresh before retrying.');
+      }
+    } else {
+      record.crmSavedAt = null;
+      record.localSavedAt ||= now();
+    }
+    const next = previous ? records.map(item => item === previous ? record : item) : [record, ...records];
+    if (!database) writeLocal(next);
+    records = next;
+  } finally {
+    saving.delete(id);
+  }
 }
 
 function now() {
   return new Date().toISOString();
-}
-
-function stageIndex(stage) {
-  return Math.max(0, STAGES.findIndex((item) => item.key === stage));
 }
 
 function cleanText(value) {
@@ -193,13 +204,18 @@ function customerProjection(record) {
   const city = cleanText(plate.emirate) || 'UAE';
   const make = cleanText(vehicle.make);
   const model = cleanText(vehicle.model);
+  const workflow = workflowFor(record);
 
   return {
     id: record.id,
-    stage: record.stage,
-    stageIndex: stageIndex(record.stage),
-    needsMulkiya: record.needsMulkiya === true,
-    stageLabel: record.needsMulkiya ? 'Card needed' : STAGES[stageIndex(record.stage)]?.label,
+    stage: workflow.stage,
+    stageIndex: workflow.stageIndex,
+    needsMulkiya: workflow.needsMulkiya,
+    stageLabel: workflow.stageLabel,
+    progressPercent: workflow.progressPercent,
+    photoCount: workflow.photoCount,
+    photosComplete: workflow.photosComplete,
+    jobComplete: workflow.jobComplete,
     city,
     plate: {
       code: cleanText(plate.code) || '—',
@@ -214,15 +230,9 @@ function customerProjection(record) {
       color: cleanText(vehicle.color) || null,
       bodyType: cleanText(vehicle.bodyType) || null,
       powertrain: cleanText(vehicle.powertrain || vehicle.fuelType) || null,
+      variant: vehicle.vinLookup?.status === 'confirmed' ? cleanText(vehicle.variant) : null,
     },
-    stages: STAGES.map((item, index) => ({
-      ...item,
-      state: index < stageIndex(record.stage)
-        ? 'complete'
-        : index === stageIndex(record.stage)
-          ? 'current'
-          : 'upcoming',
-    })),
+    stages: workflow.stages,
   };
 }
 
@@ -232,8 +242,9 @@ function receptionProjection(record) {
   const owner = details.owner || {};
   const registration = details.registration || {};
   const vehicle = details.vehicle || {};
-  const inspection = record.inspection || null;
-  const photoSlots = ['front', 'back', 'left', 'right', 'odometer'];
+  const evidence = photoEvidence(record);
+  const inspection = evidence.unrelatedLink ? null : record.inspection || null;
+  const photoSlots = PHOTO_SLOTS;
   const mulkiyaSides = [['front', 'mulkiyaFront'], ['back', 'mulkiyaBack']];
   const driverPhotos = Array.isArray(record.driverPhotos) ? record.driverPhotos : [];
 
@@ -250,9 +261,12 @@ function receptionProjection(record) {
     },
     vehicle: {
       ...customer.vehicle,
+      variant: cleanText(vehicle.variant) || null,
       vin: cleanText(vehicle.vin) || null,
       chassisNo: cleanText(vehicle.chassisNo) || null,
       engineNo: cleanText(vehicle.engineNo) || null,
+      variantSource: cleanText(vehicle.variantSource) || null,
+      vinLookup: vehicle.vinLookup || null,
       powertrain: cleanText(
         inspection?.powertrain || vehicle.powertrain || vehicle.fuelType,
       ) || null,
@@ -265,12 +279,12 @@ function receptionProjection(record) {
     assignedDriver: record.driverUser || DRIVER_USER,
     needsMulkiya: record.needsMulkiya === true,
     source: record.source || 'reception-mulkia',
-    jobNumber: record.jobNumber || null,
+    jobNumber: customer.jobComplete ? record.jobNumber : null,
     createdAt: record.createdAt || null,
     updatedAt: record.updatedAt || null,
     crmSavedAt: record.crmSavedAt || null,
     driverAssignedAt: record.driverAssignedAt || null,
-    jobCreatedAt: record.jobCreatedAt || null,
+    jobCreatedAt: customer.jobComplete ? record.jobCreatedAt : null,
     inspection: inspection
       ? {
         plateMatch: inspection.plateMatch === true,
@@ -291,8 +305,8 @@ function receptionProjection(record) {
       return {
         slot,
         capturedAt: captured?.capturedAt || null,
-        available: Boolean(record.files?.[slot]?.data),
-        url: record.files?.[slot]?.data
+        available: evidence.slots.includes(slot),
+        url: evidence.slots.includes(slot)
           ? `/api/intakes/${encodeURIComponent(record.id)}/photos/${slot}`
           : null,
       };
@@ -309,17 +323,18 @@ function receptionProjection(record) {
 
 function driverProjection(record) {
   const details = record.details || {};
+  const customer = customerProjection(record);
   return {
     id: record.id,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
-    stage: record.stage,
+    stage: customer.stage,
     assignedDriver: record.driverUser || DRIVER_USER,
-    jobNumber: record.jobNumber || null,
+    jobNumber: customer.jobComplete ? record.jobNumber : null,
     plate: details.plate || {},
     vehicle: details.vehicle || {},
     inspection: record.inspection || null,
-    customer: customerProjection(record),
+    customer,
   };
 }
 
@@ -327,32 +342,11 @@ function validDetails(details) {
   return details && typeof details === 'object' && details.plate && details.vehicle;
 }
 
-function normalizePlateValue(value) {
-  return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-}
-
-function inspectionMatchesDetails(inspection, details) {
-  const plate = details?.plate || {};
-  const expectedNumber = normalizePlateValue(plate.number);
-  const expectedCode = normalizePlateValue(plate.code);
-  const observedNumber = normalizePlateValue(inspection?.carPlateNumber);
-  const observedCode = normalizePlateValue(inspection?.carPlateCode);
-  const observedPlate = normalizePlateValue(inspection?.carPlate);
-  if (!expectedNumber || (!observedPlate && !observedNumber)) return false;
-
-  const numberMatches = observedNumber
-    ? observedNumber === expectedNumber
-    : observedPlate.includes(expectedNumber);
-  const codeMatches = !expectedCode
-    || (observedCode ? observedCode === expectedCode : observedPlate.includes(expectedCode));
-  return numberMatches && codeMatches;
-}
-
 function findMulkiyaMatch(inspection) {
   const candidates = records.filter((record) => (
-    record.stage === 'driver'
+    workflowFor(record).stage === 'driver'
     && record.needsMulkiya !== true
-    && inspectionMatchesDetails(inspection, record.details)
+    && inspectionMatchesDetails(inspection, record.details, true)
   ));
   return candidates.length === 1 ? candidates[0] : null;
 }
@@ -360,14 +354,8 @@ function findMulkiyaMatch(inspection) {
 function findPendingDriverIntake(details) {
   const candidates = records.filter((record) => (
     record.needsMulkiya === true
-    && (
-      inspectionMatchesDetails(record.inspection, details)
-      || inspectionMatchesDetails({
-        carPlate: [details?.plate?.code, details?.plate?.number].filter(Boolean).join(' '),
-        carPlateNumber: details?.plate?.number,
-        carPlateCode: details?.plate?.code,
-      }, details)
-    )
+    && photoEvidence(record).count === PHOTO_SLOTS.length
+    && inspectionMatchesDetails(record.inspection, details, true)
   ));
   return candidates.length === 1 ? candidates[0] : null;
 }
@@ -378,7 +366,7 @@ function detailsFromInspection(inspection) {
     plate: {
       number: inspection.carPlateNumber || inspection.carPlate || null,
       code: inspection.carPlateCode || null,
-      emirate: null,
+      emirate: inspection.carPlateEmirate || null,
       category: null,
     },
     owner: {
@@ -428,6 +416,11 @@ function attachDriverInspection(record, inspection, slots, files = {}) {
 }
 
 function createJob(record) {
+  if (!photoEvidence(record).verified) {
+    const error = new Error('Upload and verify all five vehicle photos before creating a job.');
+    error.status = 422;
+    throw error;
+  }
   record.stage = 'job';
   record.needsMulkiya = false;
   record.jobNumber = record.jobNumber || `JOB-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
@@ -442,7 +435,7 @@ async function createIntakeRecord(details, options = {}) {
     updatedAt: timestamp,
     stage: options.stage || 'driver',
     details,
-    crmSavedAt: timestamp,
+    crmSavedAt: null,
     driverUser: DRIVER_USER,
     driverAssignedAt: timestamp,
     driverPhotos: [],
@@ -452,8 +445,8 @@ async function createIntakeRecord(details, options = {}) {
     source: options.source || 'reception-mulkia',
     needsMulkiya: options.needsMulkiya === true,
   };
-  records = [record, ...records];
-  await persistRecords();
+  if (options.inspection) attachDriverInspection(record, options.inspection, PHOTO_SLOTS, options.uploads);
+  await saveRecord(record);
   return record;
 }
 
@@ -461,6 +454,7 @@ app.use(cors());
 app.use(express.json({ limit: '2mb' }));
 app.use('/api', async (_request, _response, next) => {
   await recordsReady;
+  if (!storageReady) return _response.status(503).json({ error: 'Intake storage unavailable. No changes saved.' });
   next();
 });
 
@@ -556,7 +550,8 @@ app.post('/api/scan-mulkia', requireReception, upload.fields([
     const frontData = front.buffer.toString('base64');
     const backData = back.buffer.toString('base64');
     const toDataUrl = (file, data) => `data:${file.mimetype};base64,${data}`;
-    const details = await extractMulkia(toDataUrl(front, frontData), toDataUrl(back, backData));
+    const extracted = await extractMulkia(toDataUrl(front, frontData), toDataUrl(back, backData));
+    const details = await enrichVehicleIdentity(extracted);
     if (!validDetails(details)) {
       const error = new Error('The Mulkiya details could not be read.');
       error.status = 502;
@@ -571,21 +566,23 @@ app.post('/api/scan-mulkia', requireReception, upload.fields([
     let record = findPendingDriverIntake(details);
     let linkedDriverPhotos = false;
     if (record) {
+      const previous = record;
+      record = { ...previous, inspection: { ...previous.inspection } };
       record.details = details;
       record.files = { ...(record.files || {}), ...mulkiyaFiles };
       record.needsMulkiya = false;
-      record.crmSavedAt = record.crmSavedAt || now();
       record.source = 'driver-inspection-linked';
       if (record.inspection) {
         record.inspection.plateMatch = true;
         record.inspection.matchedMulkiya = true;
+      }
+      record.stage = 'driver';
+      if (photoEvidence(record).verified) {
         createJob(record);
         linkedDriverPhotos = true;
-      } else {
-        record.stage = 'driver';
       }
       record.updatedAt = now();
-      await persistRecords();
+      await saveRecord(record, previous);
     } else {
       record = await createIntakeRecord(details, { files: mulkiyaFiles });
     }
@@ -622,7 +619,7 @@ app.post('/api/verify-mulkia', requireReception, upload.single('image'), async (
 app.get('/api/driver/intakes', requireDriver, (_request, response) => {
   response.json({
     intakes: records
-      .filter((record) => record.stage === 'driver' && (record.driverUser || DRIVER_USER) === DRIVER_USER)
+      .filter((record) => workflowFor(record).stage === 'driver' && (record.driverUser || DRIVER_USER) === DRIVER_USER)
       .map(driverProjection),
   });
 });
@@ -656,14 +653,15 @@ app.post('/api/driver/inspection', requireDriver, upload.fields([
       });
     }
 
-    const matched = findMulkiyaMatch(inspection);
-    if (matched) {
+    const previous = findMulkiyaMatch(inspection);
+    if (previous) {
+      const matched = { ...previous, files: { ...previous.files } };
       inspection.plateMatch = true;
       inspection.matchedMulkiyaId = matched.id;
       inspection.matchType = 'active-mulkiya';
        attachDriverInspection(matched, inspection, slots, request.files);
       createJob(matched);
-      await persistRecords();
+      await saveRecord(matched, previous);
       return response.json({
         ok: true,
         matched: true,
@@ -675,15 +673,14 @@ app.post('/api/driver/inspection', requireDriver, upload.fields([
     }
 
     const details = detailsFromInspection(inspection);
+    inspection.plateMatch = false;
+    inspection.matchType = 'no-active-mulkiya';
     const record = await createIntakeRecord(details, {
+      inspection, uploads: request.files,
       stage: 'mulkiya',
       source: 'driver-no-mulkia',
       needsMulkiya: true,
     });
-     attachDriverInspection(record, inspection, slots, request.files);
-    inspection.plateMatch = false;
-    inspection.matchType = 'no-active-mulkiya';
-    await persistRecords();
     return response.status(201).json({
       ok: true,
       matched: false,
@@ -706,9 +703,10 @@ app.post('/api/driver/intakes/:id/inspection', requireDriver, upload.fields([
   { name: 'right', maxCount: 1 },
   { name: 'odometer', maxCount: 1 },
 ]), async (request, response) => {
-  const record = records.find((item) => item.id === request.params.id);
+  const previous = records.find((item) => item.id === request.params.id);
+  const record = previous && { ...previous, files: { ...previous.files } };
   if (!record) return response.status(404).json({ error: 'Intake not found.' });
-  if (record.stage !== 'driver') {
+  if (workflowFor(record).stage !== 'driver') {
     return response.status(409).json({ error: 'This intake has already completed the driver inspection.' });
   }
   if ((record.driverUser || DRIVER_USER) !== DRIVER_USER) {
@@ -729,25 +727,24 @@ app.post('/api/driver/intakes/:id/inspection', requireDriver, upload.fields([
       return `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
     });
     const inspection = await inspectVehicle(record.details, dataUrls);
+    inspection.plateMatch = inspection.plateMatch === true
+      && inspectionMatchesDetails(inspection, record.details);
      attachDriverInspection(record, inspection, slots, request.files);
 
     const odometerReady = Boolean(inspection.odometerKm);
     if (!inspection.plateMatch || !odometerReady) {
-      await persistRecords();
       const problems = [];
       if (!inspection.plateMatch) problems.push('the exterior plate does not match the Mulkiya');
       if (!odometerReady) problems.push('the odometer could not be read');
       return response.status(422).json({
         error: `Inspection needs a retake: ${problems.join(' and ')}.`,
         inspection,
-        intake: driverProjection(record),
+        intake: driverProjection(previous),
       });
     }
 
-    record.stage = 'job';
-    record.jobNumber = `JOB-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
-    record.jobCreatedAt = now();
-    await persistRecords();
+    createJob(record);
+    await saveRecord(record, previous);
     response.json({
       ok: true,
       jobCreated: true,
@@ -769,6 +766,9 @@ app.get('/api/intakes', requireReception, (_request, response) => {
 app.delete('/api/intakes/:id', requireReception, async (request, response) => {
   const index = records.findIndex((item) => item.id === request.params.id);
   if (index < 0) return response.status(404).json({ error: 'Intake not found.' });
+  const target = records[index];
+  if (saving.has(target.id)) return response.status(409).json({ error: 'Save in progress. Try again.' });
+  saving.add(target.id);
 
   try {
     if (SUPABASE_URL && SUPABASE_SECRET_KEY) {
@@ -787,12 +787,15 @@ app.delete('/api/intakes/:id', requireReception, async (request, response) => {
       }
     }
 
-    records.splice(index, 1);
-    if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) await persistRecords();
+    const next = records.filter(item => item !== target);
+    if (!database) writeLocal(next);
+    records = next;
     response.json({ ok: true, id: request.params.id });
   } catch (error) {
     console.error('[intake-delete]', error);
     response.status(500).json({ error: error.message || 'Unable to delete the intake.' });
+  } finally {
+    saving.delete(target.id);
   }
 });
 
@@ -802,13 +805,34 @@ app.get('/api/intakes/:id', requireReception, (request, response) => {
   response.json(receptionProjection(record));
 });
 
+const vinLookups = new Map();
+app.post('/api/intakes/:id/decode-vin', requireReception, async (request, response) => {
+  const record = records.find((item) => item.id === request.params.id);
+  if (!record) return response.status(404).json({ error: 'Intake not found.' });
+  try {
+    if (!vinLookups.has(record.id)) {
+      const job = (async () => {
+        const details = await enrichVehicleIdentity(record.details || {});
+        const draft = { ...record, details };
+        await saveRecord(draft, record);
+        return draft;
+      })().finally(() => vinLookups.delete(record.id));
+      vinLookups.set(record.id, job);
+    }
+    const saved = await vinLookups.get(record.id);
+    response.json({ intake: receptionProjection(saved) });
+  } catch (error) {
+    response.status(502).json({ error: 'Unable to save the chassis lookup. Please try again.' });
+  }
+});
+
 app.get('/api/intakes/:id/photos/:slot', requireReception, (request, response) => {
   const record = records.find((item) => item.id === request.params.id);
   const slot = ['front', 'back', 'left', 'right', 'odometer'].includes(request.params.slot)
     ? request.params.slot
     : null;
   const file = slot && record?.files?.[slot];
-  if (!record || !file?.data) return response.status(404).end();
+  if (!record || !file?.data || photoEvidence(record).unrelatedLink) return response.status(404).end();
   response.setHeader('Cache-Control', 'private, max-age=300');
   response.type(file.mime || 'image/jpeg');
   response.send(Buffer.from(file.data, 'base64'));
