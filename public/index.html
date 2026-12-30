@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=DM+Sans:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/saro.css?v=card-details-1">
+  <link rel="stylesheet" href="/saro.css?v=card-arrows-2">
 </head>
 <body class="saro-app">
   <div class="saro-shell">
@@ -192,8 +192,14 @@
           </div>
           <div class="mulkiya-viewer-body">
             <div class="mulkiya-scan">
-              <div id="mulkiyaViewerStage" class="mulkiya-viewer-image-wrap"><img id="mulkiyaViewerImage" alt=""></div>
               <div id="mulkiyaSides" aria-label="Card side" role="group"></div>
+              <div id="cardDiagram">
+                <div class="ocr-labels" id="ocrAbove"></div>
+                <div id="mulkiyaViewerStage" class="mulkiya-viewer-image-wrap"><img id="mulkiyaViewerImage" alt=""></div>
+                <div class="ocr-labels" id="ocrBelow"></div>
+                <svg id="ocrLines" aria-hidden="true"></svg>
+              </div>
+              <p id="ocrStatus" role="status"></p>
               <p id="mulkiyaViewerNote" class="mulkiya-viewer-note"></p>
             </div>
             <section id="mulkiyaDetails" aria-label="Registration details"></section>
@@ -256,6 +262,6 @@
   </nav>
   <script src="/motion.js?v=saro-motion-v3"></script>
   <script src="/plates.js?v=uae-plates-v2"></script>
-  <script src="/app.js?v=card-details-1"></script>
+  <script src="/app.js?v=card-arrows-2"></script>
 </body>
 </html>

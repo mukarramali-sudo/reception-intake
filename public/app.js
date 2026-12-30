@@ -1169,11 +1169,13 @@ document.addEventListener('load', event => {
   const image = event.target;
   if (!image.matches?.('.mulkiya-thumb img, #mulkiyaViewerImage')) return;
   const frame = image.parentElement;
+  if (image.id) requestAnimationFrame(drawCardArrows);
   frame.querySelector('canvas')?.remove();
   if (new URL(image.src).origin !== location.origin) return;
   const bounds = cardBounds(image);
   if (!bounds) return;
   const cropped = document.createElement('canvas');
+  cropped.sourceBounds = bounds;
   cropped.width = Math.min(Math.round(bounds[2]), image.id ? 1500 : 400);
   cropped.height = Math.round(cropped.width * bounds[3] / bounds[2]);
   cropped.setAttribute('role', 'img');
@@ -1181,6 +1183,88 @@ document.addEventListener('load', event => {
   cropped.getContext('2d').drawImage(image, ...bounds, 0, 0, cropped.width, cropped.height);
   frame.append(cropped);
 }, true);
+
+let activeCard;
+const arrowColors = ['#0767d7', '#008579', '#b87500', '#d13e36'];
+function drawCardArrows() {
+  const svg = $('#ocrLines');
+  svg.replaceChildren();
+  const image = $('#mulkiyaViewerImage');
+  if (!activeCard || !image.naturalWidth || !image.complete || $('#mulkiyaViewerStage').classList.contains('show-original')) return;
+  const scan = $('#mulkiyaViewerStage canvas') || image;
+  const [left, top, width, height] = scan.sourceBounds || [0, 0, image.naturalWidth, image.naturalHeight];
+  const frame = scan.getBoundingClientRect();
+  const origin = svg.getBoundingClientRect();
+  const scale = Math.min(frame.width / width, frame.height / height);
+  const x0 = frame.left - origin.left + (frame.width - width * scale) / 2;
+  const y0 = frame.top - origin.top + (frame.height - height * scale) / 2;
+  const paths = [];
+  for (const label of document.querySelectorAll('#cardDiagram [data-ocr]')) {
+    const [y1, x1, y2, x2] = activeCard.positions[label.dataset.ocr];
+    const x = (x1 + x2) * image.naturalWidth / 2000 - left;
+    const y = (y1 + y2) * image.naturalHeight / 2000 - top;
+    if (x < 0 || y < 0 || x > width || y > height) {
+      // A detected crop excluded a confirmed value. Revert to the full frame.
+      if (scan !== image) { scan.remove(); requestAnimationFrame(drawCardArrows); }
+      return;
+    }
+    const rect = label.getBoundingClientRect();
+    const above = label.parentElement.id === 'ocrAbove';
+    const sign = above ? -1 : 1;
+    const ex = rect.left + rect.width / 2 - origin.left;
+    const ey = (above ? rect.bottom : rect.top) - origin.top;
+    const bend = ey - sign * 17;
+    // Start just beside the printed text so the dot never hides a VIN digit.
+    const direction = ex < origin.width / 2 ? -1 : 1;
+    const edge = ((direction < 0 ? x1 : x2) * image.naturalWidth / 1000 - left) * scale;
+    const sx = x0 + Math.max(3, Math.min(width * scale - 3, edge + direction * 6));
+    const sy = y0 + y * scale;
+    const lane = direction < 0 ? Math.max(5, x0 - 10) : Math.min(origin.width - 5, x0 + width * scale + 10);
+    const color = label.style.getPropertyValue('--ink');
+    paths.push(`<g stroke="${color}" fill="${color}">
+      <path d="M${sx} ${sy} H${lane} V${bend} H${ex} V${ey - sign * 5}" stroke-width="2" fill="none" stroke-dasharray="2 5" stroke-linecap="round"/>
+      <circle cx="${sx}" cy="${sy}" r="4" stroke="white" stroke-width="1.5"/>
+      <path d="M${ex} ${ey} l-4 ${-sign * 6} h8 Z"/></g>`);
+  }
+  svg.innerHTML = paths.join('');
+}
+new ResizeObserver(drawCardArrows).observe($('#cardDiagram'));
+
+function renderCardLabels(card, focusKey) {
+  const located = card.fields.filter(([key]) => card.positions[key]);
+  const visible = located.slice(0, 4);
+  const focus = located.find(([key]) => key === focusKey);
+  if (focus && !visible.includes(focus)) visible[3] = focus;
+  const middle = (field, axis) => {
+    const box = card.positions[field[0]];
+    return (box[axis] + box[axis + 2]) / 2;
+  };
+  visible.sort((a, b) => middle(a, 0) - middle(b, 0));
+  const split = visible.length === 1 && middle(visible[0], 0) > 500 ? 0 : Math.ceil(visible.length / 2);
+  let i = 0;
+  for (const [selector, group] of [['#ocrAbove', visible.slice(0, split)], ['#ocrBelow', visible.slice(split)]]) {
+    group.sort((a, b) => middle(a, 1) - middle(b, 1));
+    $(selector).innerHTML = group.map(([key, label, value]) => `
+      <div class="ocr-label" data-ocr="${key}" style="--ink:${arrowColors[i]}">
+        <b>${++i}</b><span>${esc(label)}<strong dir="auto">${esc(value)}</strong></span>
+      </div>`).join('');
+  }
+  $('#ocrStatus').textContent = card.status || (located.length
+    ? `OCR · ${located.length} fields located on this side${located.length > 4 ? ' · Select a marked field below to trace it' : ''}`
+    : 'No matching field positions found on this side. Saved OCR details are below.');
+  $('#mulkiyaDetails').innerHTML = `<strong>Mulkiya details · OCR</strong><dl>${card.fields.map(([key, label, value]) => {
+    const trigger = card.positions[key] ? `<button type="button" data-trace="${key}">${esc(label)} ↗</button>` : esc(label);
+    return `<div><dt>${trigger}</dt><dd dir="auto">${esc(value)}</dd></div>`;
+  }).join('')}</dl>`;
+  requestAnimationFrame(drawCardArrows);
+}
+$('#mulkiyaDetails').addEventListener('click', event => {
+  const trigger = event.target.closest('[data-trace]');
+  if (!trigger || !activeCard) return;
+  setMulkiyaFilter(true);
+  renderCardLabels(activeCard, trigger.dataset.trace);
+  $('.mulkiya-viewer-body').scrollTop = 0;
+});
 
 function showMulkiya(record, url) {
   const customer = record.customer || record;
@@ -1190,31 +1274,35 @@ function showMulkiya(record, url) {
   const registration = record.registration || {};
   const photos = record.mulkiyaPhotos.filter(photo => photo.available && photo.url);
   const fields = [
-    ['Owner', owner.nameEn || owner.nameAr || owner.name],
-    ['Traffic file no.', owner.trafficFileNo], ['Registration no.', registration.registrationNo],
-    ['Issue date', registration.issueDate], ['Expiry date', registration.expiryDate],
-    ['Vehicle', vehicle.label], [vehicle.vinLookup?.status === 'series' ? 'Series' : 'Variant / trim', vehicle.variant],
-    ['Model year', vehicle.year], ['Colour', vehicle.color], ['Vehicle type', englishBodyType(vehicle.bodyType)],
-    ['Chassis no.', vehicle.chassisNo || vehicle.vin], ['Engine no.', vehicle.engineNo],
-  ];
-  const callouts = [
-    ['Emirate', customer.city], ['Country', 'United Arab Emirates'],
-    ['Code', plate.code], ['Plate number', plate.number], ['Plate type', plate.category],
-  ];
-  const callout = i => `<div class="plate-callout"><b>${i + 1}</b><span>${callouts[i][0]}
-    <strong>${esc(callouts[i][1] || 'Not recorded')}</strong></span></div>`;
-  $('#mulkiyaDetails').innerHTML = `<strong>Plate No.</strong>
-    <div class="plate-key">
-      <div class="plate-key-top">${callout(0)}${callout(1)}</div>
-      ${plateLogo(plate, customer.city)}
-      <div class="plate-key-bottom">${callout(2)}${callout(3)}${callout(4)}</div>
-    </div>
-    <dl>${fields.filter(([, value]) => value).map(([label, value]) =>
-      `<div><dt>${esc(label)}</dt><dd dir="auto">${esc(value)}</dd></div>`).join('')}</dl>`;
+    ['plateNumber', 'Plate no.', plate.number], ['chassisNo', 'Chassis no.', vehicle.chassisNo || vehicle.vin],
+    ['owner', 'Owner', owner.nameEn || owner.nameAr || owner.name],
+    ['engineNo', 'Engine no.', vehicle.engineNo], ['expiryDate', 'Expiry date', registration.expiryDate],
+    ['trafficFileNo', 'Traffic file no.', owner.trafficFileNo], ['model', 'Model', vehicle.model],
+    ['year', 'Model year', vehicle.year], ['issueDate', 'Issue date', registration.issueDate],
+    ['registrationNo', 'Registration no.', registration.registrationNo], ['plateCode', 'Plate code', plate.code],
+    ['make', 'Make', vehicle.make], ['color', 'Colour', vehicle.color], ['city', 'Emirate', customer.city],
+    ['category', 'Plate category', plate.category], ['bodyType', 'Vehicle type', vehicle.bodyType],
+  ].filter(([, , value]) => value && value !== '—');
   const sides = $('#mulkiyaSides');
   sides.replaceChildren();
   const image = $('#mulkiyaViewerImage');
   function choose(photo) {
+    const card = { fields, positions: {}, status: 'Locating printed fields with OCR…' };
+    activeCard = card;
+    renderCardLabels(card);
+    $('#ocrLines').replaceChildren();
+    $('.mulkiya-viewer-body').scrollTop = 0;
+    request(`/api/intakes/${encodeURIComponent(record.id)}/mulkiya/${photo.side}/fields`, { method: 'POST' })
+      .then(result => {
+        if (activeCard !== card) return;
+        card.positions = result.positions || {};
+        card.status = '';
+        renderCardLabels(card);
+      }).catch(() => {
+        if (activeCard !== card) return;
+        card.status = 'Field positions unavailable. Reopen the scan to retry.';
+        renderCardLabels(card);
+      });
     const title = photo.side === 'back' ? 'Mulkiya back' : 'Mulkiya front';
     $('#mulkiyaViewerTitle').textContent = title;
     $('#mulkiyaViewerStage canvas')?.remove();
@@ -1241,17 +1329,20 @@ function setMulkiyaFilter(enhanced) {
   const note = $('#mulkiyaViewerNote');
   if (!stage || !toggle) return;
   stage.classList.toggle('show-original', !enhanced);
+  requestAnimationFrame(drawCardArrows);
   toggle.setAttribute('aria-pressed', String(enhanced));
   toggle.textContent = enhanced ? 'Enhanced' : 'Original';
   if (note) {
     note.textContent = enhanced
-      ? 'Enhanced view · select Enhanced to see the original'
+      ? 'Select Enhanced to view the original without arrows'
       : 'Showing the original scan exactly as captured';
   }
 }
 
 $('#closeMulkiyaViewer')?.addEventListener('click', closeMulkiyaViewer);
 $('#mulkiyaViewerDialog').addEventListener('close', () => {
+  activeCard = null;
+  for (const id of ['ocrAbove', 'ocrBelow', 'ocrLines', 'ocrStatus']) $(`#${id}`).replaceChildren();
   $('#mulkiyaViewerImage').removeAttribute('src');
   $('#mulkiyaViewerStage canvas')?.remove();
   $('#mulkiyaDetails').replaceChildren();

@@ -1513,28 +1513,30 @@ body:has(.intake-dialog[open]) { overflow: hidden; }
 }
 .mulkiya-viewer-image-wrap.show-original img { filter: none; transition: none; }
 .mulkiya-viewer-note { margin: 0; padding: 0 16px 14px; color: #6f6f6d; font-size: 11px; line-height: 1.35; text-align: center; }
-.mulkiya-viewer-body { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr); align-items: start; overflow: auto; overscroll-behavior: contain; padding: 4px 14px 14px; gap: 14px; }
-.mulkiya-scan { position: sticky; top: 0; min-width: 0; }
-.mulkiya-scan .mulkiya-viewer-image-wrap { padding: 0; }
-.mulkiya-scan .mulkiya-viewer-image-wrap :is(img,canvas) { min-width: 0; max-height: max(180px, calc(100dvh - 210px)); }
+.mulkiya-viewer-body { overflow: auto; overscroll-behavior: contain; padding: 4px 14px 14px; }
+.mulkiya-scan { min-width: 0; }
+.mulkiya-scan .mulkiya-viewer-image-wrap { padding: 0 14px; }
+.mulkiya-scan .mulkiya-viewer-image-wrap :is(img,canvas) { min-width: 0; max-height: clamp(240px, 100dvh - 365px, 465px); }
 #mulkiyaSides { display: flex; gap: 4px; margin: 12px auto; width: fit-content; background: #e5e5e1; padding: 3px; border-radius: 30px; }
 #mulkiyaSides button { border: 0; border-radius: 24px; padding: 9px 23px; color: #454545; background: transparent; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 #mulkiyaSides [aria-pressed="true"] { color: white; background: #171718; }
 #mulkiyaDetails { padding: 16px; background: white; border-radius: 14px; min-width: 0; font-size: 13px; }
-#mulkiyaDetails .plate-logo { width: 100%; margin: 16px 0; }
-.plate-key { margin: 12px 0 18px; }
-.plate-key-top, .plate-key-bottom { display: grid; grid-template-columns: 1fr 1.3fr; gap: 6px; }
-.plate-key-bottom { grid-template-columns: .8fr 1fr 1.2fr; }
-.plate-callout { --accent: #1167ce; position: relative; display: flex; gap: 5px; padding: 7px 5px; border: 1px solid #e7e7e5; border-radius: 8px; color: #656565; font-size: 10px; line-height: 1.35; overflow-wrap: anywhere; }
-.plate-key-top :nth-child(2).plate-callout { --accent: #008579; }
-.plate-key-bottom .plate-callout:first-child { --accent: #a76c00; }
-.plate-key-bottom .plate-callout:nth-child(2) { --accent: #d04030; }
-.plate-callout b { flex: none; width: 16px; height: 16px; border-radius: 50%; text-align: center; line-height: 16px; background: var(--accent); color: white; }
-.plate-callout strong { display: block; margin-top: 2px; font-size: 11px; color: #171718; }
-.plate-callout::after { content: ''; position: absolute; left: 50%; top: 100%; height: 17px; border-left: 2px dotted var(--accent); }
-.plate-key-bottom .plate-callout::after { top: auto; bottom: 100%; }
-@media (width < 410px), (760px <= width < 865px) {
-  .plate-key-bottom .plate-callout { display: grid; align-content: start; justify-items: center; text-align: center; }
+#cardDiagram { position: relative; max-width: 740px; margin: auto; }
+#ocrLines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ocr-labels { display: flex; justify-content: space-around; gap: 12px; }
+#ocrAbove:not(:empty) { padding-bottom: 34px; }
+#ocrBelow:not(:empty) { padding-top: 34px; }
+.ocr-label { display: flex; align-items: center; gap: 10px; flex: 1; max-width: 310px; padding: 10px 12px; background: white; border-radius: 13px; border: 1px solid #e4e5e7; box-shadow: 0 3px 6px #101b3020; color: #515968; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; min-width: 0; }
+.ocr-label b { flex: none; width: 26px; height: 26px; border-radius: 50%; color: white; background: var(--ink); text-align: center; line-height: 26px; font-size: 14px; }
+.ocr-label strong { display: block; color: #101833; margin-top: 2px; font-size: 15px; }
+#ocrStatus { text-align: center; margin: 15px 0 6px; color: #424a5a; font-size: 12px; }
+.mulkiya-scan:has(.show-original) :is(.ocr-labels,#ocrLines,#ocrStatus) { display: none; }
+.mulkiya-scan .show-original img { max-height: 65dvh; }
+#mulkiyaDetails button { background: none; border: none; color: #065ebf; font: inherit; padding: 0; cursor: pointer; text-align: left; }
+@media (width < 560px) {
+  .ocr-label { display: block; position: relative; padding: 10px 6px 7px; text-align: center; font-size: 11px; }
+  .ocr-label b { position: absolute; top: -6px; left: -3px; font-size: 11px; width: 19px; height: 19px; line-height: 19px; }
+  .ocr-label strong { font-size: 12px; }
 }
 #mulkiyaDetails dl { margin: 0; }
 #mulkiyaDetails dl div { display: grid; grid-template-columns: 38% 1fr; gap: 8px; padding: 9px 0; border-top: 1px solid #ededeb; line-height: 1.35; overflow-wrap: anywhere; }
