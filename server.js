@@ -234,6 +234,7 @@ function receptionProjection(record) {
   const vehicle = details.vehicle || {};
   const inspection = record.inspection || null;
   const photoSlots = ['front', 'back', 'left', 'right', 'odometer'];
+  const mulkiyaSides = [['front', 'mulkiyaFront'], ['back', 'mulkiyaBack']];
   const driverPhotos = Array.isArray(record.driverPhotos) ? record.driverPhotos : [];
 
   return {
@@ -296,6 +297,13 @@ function receptionProjection(record) {
           : null,
       };
     }),
+    mulkiyaPhotos: mulkiyaSides.map(([side, key]) => ({
+      side,
+      available: Boolean(record.files?.[key]?.data),
+      url: record.files?.[key]?.data
+        ? `/api/intakes/${encodeURIComponent(record.id)}/mulkiya/${side}`
+        : null,
+    })),
   };
 }
 
@@ -438,6 +446,7 @@ async function createIntakeRecord(details, options = {}) {
     driverUser: DRIVER_USER,
     driverAssignedAt: timestamp,
     driverPhotos: [],
+    files: options.files && typeof options.files === 'object' ? options.files : {},
     inspection: null,
     jobNumber: null,
     source: options.source || 'reception-mulkia',
@@ -544,17 +553,26 @@ app.post('/api/scan-mulkia', requireReception, upload.fields([
       });
     }
 
-    const toDataUrl = (file) => `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
-    const details = await extractMulkia(toDataUrl(front), toDataUrl(back));
+    const frontData = front.buffer.toString('base64');
+    const backData = back.buffer.toString('base64');
+    const toDataUrl = (file, data) => `data:${file.mimetype};base64,${data}`;
+    const details = await extractMulkia(toDataUrl(front, frontData), toDataUrl(back, backData));
     if (!validDetails(details)) {
       const error = new Error('The Mulkiya details could not be read.');
       error.status = 502;
       throw error;
     }
+    // Keep the private card images on the intake record. They are separate from
+    // the driver's vehicle-inspection photo slots and never enter customerProjection.
+    const mulkiyaFiles = {
+      mulkiyaFront: { mime: front.mimetype, data: frontData },
+      mulkiyaBack: { mime: back.mimetype, data: backData },
+    };
     let record = findPendingDriverIntake(details);
     let linkedDriverPhotos = false;
     if (record) {
       record.details = details;
+      record.files = { ...(record.files || {}), ...mulkiyaFiles };
       record.needsMulkiya = false;
       record.crmSavedAt = record.crmSavedAt || now();
       record.source = 'driver-inspection-linked';
@@ -569,7 +587,7 @@ app.post('/api/scan-mulkia', requireReception, upload.fields([
       record.updatedAt = now();
       await persistRecords();
     } else {
-      record = await createIntakeRecord(details);
+      record = await createIntakeRecord(details, { files: mulkiyaFiles });
     }
     response.status(201).json({
       details,
@@ -792,6 +810,18 @@ app.get('/api/intakes/:id/photos/:slot', requireReception, (request, response) =
   const file = slot && record?.files?.[slot];
   if (!record || !file?.data) return response.status(404).end();
   response.setHeader('Cache-Control', 'private, max-age=300');
+  response.type(file.mime || 'image/jpeg');
+  response.send(Buffer.from(file.data, 'base64'));
+});
+
+app.get('/api/intakes/:id/mulkiya/:side', requireReception, (request, response) => {
+  const keys = { front: 'mulkiyaFront', back: 'mulkiyaBack' };
+  const key = keys[request.params.side];
+  const record = records.find((item) => item.id === request.params.id);
+  const file = key && record?.files?.[key];
+  if (!record || !file?.data) return response.status(404).end();
+  response.setHeader('Cache-Control', 'private, max-age=300');
+  response.setHeader('X-Content-Type-Options', 'nosniff');
   response.type(file.mime || 'image/jpeg');
   response.send(Buffer.from(file.data, 'base64'));
 });
