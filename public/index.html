@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f8f8f7">
   <title>Reception control room · Royal Swiss Auto Service</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/saro.css?v=saro-v12">
+  <link rel="stylesheet" href="/saro.css?v=saro-mobile-v1">
 </head>
 <body class="saro-app">
   <div class="saro-shell">
@@ -17,17 +17,18 @@
         <span class="site-logo-mark">✦</span>
         <span><strong>Royal Swiss</strong><small>Auto Service</small></span>
       </a>
-      <nav class="top-nav-links" aria-label="Primary navigation">
+      <nav id="primaryNavigation" class="top-nav-links" aria-label="Primary navigation">
         <a class="top-nav-link active" href="#liveIntake">Reception <span class="nav-live-dot"></span></a>
         <a class="top-nav-link" href="#workspace">Intakes</a>
-        <a class="top-nav-link" href="#detailsPanel">Records</a>
+        <a class="top-nav-link" href="#selectedIntake">Records</a>
         <a class="top-nav-link" href="/driver">Driver portal</a>
+        <button id="mobileLogoutButton" class="top-nav-link mobile-signout" type="button">Sign out</button>
       </nav>
       <div class="top-nav-actions">
         <span class="desk-status"><span></span> Desk online</span>
         <button id="logoutButton" class="nav-logout" type="button">Sign out</button>
-        <button id="newIntakeTop" class="saro-button saro-button-dark" type="button"><span class="saro-button-label-roll"><span>New intake</span><span>New intake</span></span><span>↗</span></button>
-        <button class="menu-button" type="button" aria-label="Open navigation">☰</button>
+        <button id="newIntakeTop" class="saro-button saro-button-dark" type="button"><span class="saro-button-label-roll"><span>Scan Mulkiya</span><span>Scan Mulkiya</span></span><span>↗</span></button>
+        <button id="menuButton" class="menu-button" type="button" aria-label="Open navigation" aria-controls="primaryNavigation" aria-expanded="false"><span aria-hidden="true">☰</span></button>
       </div>
     </header>
 
@@ -35,10 +36,10 @@
       <section class="hero-section">
         <div class="hero-copy">
           <div class="announcement"><strong>LIVE</strong><span>Reception control room is online</span><i>✦</i></div>
-          <h1>Run your <span>vehicle intake</span><br>from one calm panel.</h1>
+          <h1><span class="hero-title-full">Run your <span>vehicle intake</span><br>from one calm panel.</span><span class="hero-title-compact">Vehicle intake</span></h1>
           <p class="hero-lede">Mulkiya cards, vehicle photos, customer updates, and workshop handoffs in one live workspace.</p>
           <div class="hero-actions">
-            <button id="newIntakeHero" class="saro-button saro-button-dark" type="button"><span class="saro-button-label-roll"><span>Scan a vehicle</span><span>Scan a vehicle</span></span><span>↗</span></button>
+            <button id="newIntakeHero" class="saro-button saro-button-dark" type="button"><span class="saro-button-label-roll"><span>Scan Mulkiya</span><span>Scan Mulkiya</span></span><span>↗</span></button>
             <a class="saro-button saro-button-light" href="#workspace"><span class="saro-button-label-roll"><span>View today's queue</span><span>View today's queue</span></span><span>↓</span></a>
           </div>
         </div>
@@ -47,7 +48,7 @@
       <section class="summary-section" aria-label="Today's intake summary">
         <div class="section-heading">
           <div>
-            <p class="section-kicker">RECEPTION / 28 DEC 2026</p>
+            <p id="receptionDate" class="section-kicker">RECEPTION / TODAY</p>
             <h2>Everything moving today.</h2>
           </div>
           <span id="topStageBadge" class="top-stage"><small>Selected stage</small><strong id="topStageLabel">Waiting for intake</strong></span>
@@ -92,7 +93,11 @@
               </div>
                <button id="refreshButton" class="icon-button" type="button" title="Refresh queue" aria-label="Refresh queue"><span aria-hidden="true">↻</span></button>
             </div>
-            <section class="queue-section">
+            <div class="queue-filters" role="group" aria-label="Filter intakes">
+              <button type="button" data-queue-filter="in-progress" aria-pressed="true" aria-controls="queueInProgressSection">In progress <span id="mobileInProgressCount">0</span></button>
+              <button type="button" data-queue-filter="completed" aria-pressed="false" aria-controls="queueCompletedSection">Completed <span id="mobileCompletedCount">0</span></button>
+            </div>
+            <section id="queueInProgressSection" class="queue-section">
               <div class="queue-section-heading">
                 <span class="queue-section-icon progress-icon">◷</span>
                 <strong>In progress</strong>
@@ -100,7 +105,7 @@
               </div>
               <div id="queueInProgressList" class="queue-list"><div class="queue-empty">No active intakes.</div></div>
             </section>
-            <section class="queue-section queue-section-completed">
+            <section id="queueCompletedSection" class="queue-section queue-section-completed">
               <div class="queue-section-heading">
                 <span class="queue-section-icon completed-icon">✓</span>
                 <strong>Completed</strong>
@@ -119,10 +124,17 @@
               <p>Choose a vehicle from the queue to see its status, photos, and reception details.</p>
             </div>
             <div id="selectedIntakeContent" class="selected-intake-content hidden">
+              <section id="intakeProgress" class="workflow-top" aria-label="Selected intake progress">
+                <div class="workflow-top-head">
+                  <div><p class="section-kicker">LIVE INTAKE PROGRESS</p><strong id="workflowTopTitle">Waiting for intake</strong></div>
+                  <span id="workflowTopCurrent" class="workflow-top-current">Waiting for intake</span>
+                </div>
+                <div id="workflowTopSteps" class="workflow-top-steps"></div>
+              </section>
               <div class="selected-intake-heading">
                 <div>
-                  <p class="section-kicker">SELECTED INTAKE</p>
-                  <h2 id="selectedIntakeTitle">Vehicle details</h2>
+                  <p class="section-kicker">SELECTED INTAKE <a class="back-to-queue" href="#queue">↑ Back to queue</a></p>
+                  <h2 id="selectedIntakeTitle" tabindex="-1">Vehicle details</h2>
                   <p id="selectedIntakeSubtitle">Live workflow status</p>
                 </div>
                 <div class="selected-heading-actions">
@@ -132,13 +144,6 @@
               </div>
               <div id="selectedIdentity" class="selected-identity"></div>
               <div id="selectedFacts" class="selected-facts"></div>
-              <section class="workflow-top" aria-label="Selected intake progress">
-                <div class="workflow-top-head">
-                  <div><p class="section-kicker">LIVE INTAKE PROGRESS</p><strong id="workflowTopTitle">Waiting for intake</strong></div>
-                  <span id="workflowTopCurrent" class="workflow-top-current">Waiting for intake</span>
-                </div>
-                <div id="workflowTopSteps" class="workflow-top-steps"></div>
-              </section>
               <section id="selectedPhotos" class="selected-section"></section>
                <section id="selectedWorkflow" class="selected-section selected-workflow hidden" aria-hidden="true"></section>
             </div>
@@ -149,7 +154,7 @@
       <dialog id="newIntakeDialog" class="intake-dialog">
         <section id="new-intake" class="scan-modal">
           <header class="scan-modal-heading">
-            <div><p class="section-kicker">NEW VEHICLE / STEP 01</p><h2>Bring a vehicle into the room.</h2><p>Capture both sides of the UAE registration card. AI reads them together.</p></div>
+            <div><p class="section-kicker">NEW INTAKE / STEP 01</p><h2>Scan the Mulkiya.</h2><p>Capture both sides of the UAE registration card. AI reads them together.</p></div>
             <button id="closeIntakeDialog" class="camera-close" type="button" aria-label="Close new intake">×</button>
           </header>
           <div id="dropzone" class="dropzone">
@@ -223,7 +228,12 @@
       <span class="footer-status"><i></i> System ready</span>
     </footer>
   </div>
+  <nav class="mobile-dock" aria-label="Reception shortcuts">
+    <a href="#queue"><span aria-hidden="true">☷</span>Queue</a>
+    <button id="newIntakeMobile" type="button"><span aria-hidden="true">＋</span>Scan Mulkiya</button>
+    <a id="mobileProgressLink" href="#selectedIntake"><span aria-hidden="true">◷</span>Progress</a>
+  </nav>
   <script src="/motion.js?v=saro-motion-v3"></script>
-  <script src="/app.js?v=workflow-v22"></script>
+  <script src="/app.js?v=workflow-mobile-v1"></script>
 </body>
 </html>

@@ -17,6 +17,7 @@ const state = {
   cameraProbe: null,
   cameraLastSteadyAt: 0,
   queueFilter: 'in-progress',
+  queueFilterChosen: false,
   selectedRecordId: '',
 };
 
@@ -251,17 +252,14 @@ function renderWorkflowTop(record = state.intake || state.records[0]) {
     : currentIndex >= 0
     ? record?.customer?.stageLabel || WORKFLOW_STAGE_LABELS[currentIndex] || 'Processing'
     : 'Waiting for intake';
-  if (topTitle) topTitle.textContent = record ? `${record.id} · ${currentLabel}` : 'Waiting for intake';
+  if (topTitle) topTitle.textContent = record ? record.id : 'Waiting for intake';
   if (topCurrent) {
     topCurrent.textContent = currentLabel;
     topCurrent.className = `workflow-top-current ${record?.stage === 'job' ? 'complete' : ''}`.trim();
   }
-  const progressSegments = !record
-    ? 0
-    : record.stage === 'job'
-      ? 3
-      : Math.max(0, Math.min(currentIndex, 3));
-  topSteps.style.setProperty('--workflow-progress-width', `${progressSegments * 25}%`);
+  const progressKey = `${record?.id || ''}:${record?.stage || ''}:${currentIndex}`;
+  if (topSteps.dataset.progressKey === progressKey) return;
+  topSteps.dataset.progressKey = progressKey;
   topSteps.innerHTML = WORKFLOW_STAGE_LABELS.map((label, index) => {
     const stepState = !record
       ? 'upcoming'
@@ -743,6 +741,7 @@ function renderSelectedIntake(record = selectedRecord()) {
   const empty = $('#selectedIntakeEmpty');
   const content = $('#selectedIntakeContent');
   if (!empty || !content) return;
+  $('#mobileProgressLink').href = record ? '#intakeProgress' : '#selectedIntake';
   if (!record) {
     empty.classList.remove('hidden');
     content.classList.add('hidden');
@@ -873,7 +872,15 @@ function renderSelectedIntake(record = selectedRecord()) {
 
 function setQueueFilter(filter) {
   state.queueFilter = filter === 'completed' ? 'completed' : 'in-progress';
-  renderQueue();
+  state.queueFilterChosen = true;
+  syncQueueFilter();
+}
+
+function syncQueueFilter() {
+  $('#queue').dataset.filter = state.queueFilter;
+  document.querySelectorAll('[data-queue-filter]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.queueFilter === state.queueFilter));
+  });
 }
 
 function renderQueue() {
@@ -881,6 +888,12 @@ function renderQueue() {
   const completed = state.records.filter((record) => record.stage === 'job');
   $('#queuePanelInProgressCount').textContent = inProgress.length;
   $('#queuePanelCompletedCount').textContent = completed.length;
+  $('#mobileInProgressCount').textContent = inProgress.length;
+  $('#mobileCompletedCount').textContent = completed.length;
+  if (!state.queueFilterChosen) {
+    state.queueFilter = inProgress.length || !completed.length ? 'in-progress' : 'completed';
+  }
+  syncQueueFilter();
   $('#statOpen').textContent = inProgress.length;
   $('#statDriver').textContent = state.records.filter((record) => record.stage === 'driver').length;
   $('#statJobs').textContent = completed.length;
@@ -898,7 +911,7 @@ function renderQueue() {
     const secondary = record.stage === 'job'
       ? record.jobNumber || 'Job request created'
       : `${photos} / ${PHOTO_SLOTS.length} photos · ${customer.city || 'UAE'}`;
-    return `<button type="button" class="queue-record ${selected ? 'active' : ''}" data-record-id="${esc(record.id)}">
+    return `<button type="button" class="queue-record ${selected ? 'active' : ''}" data-record-id="${esc(record.id)}" aria-pressed="${selected}">
       <span class="queue-record-icon">${workflowIcon(WORKFLOW_STAGE_ICONS[customer.stageIndex] || 'card', 19)}</span>
       <span class="queue-record-body">
         <strong>${esc(englishVehicleLabel(customer.vehicle?.label))}</strong>
@@ -909,10 +922,10 @@ function renderQueue() {
       <span class="queue-record-time">${formatTime(record.updatedAt || record.createdAt)}</span>
     </button>`;
   };
-  $('#queueInProgressList').innerHTML = inProgress.map(queueItem).join('')
-    || '<div class="queue-empty">No active intakes.</div>';
-  $('#queueCompletedList').innerHTML = completed.map(queueItem).join('')
-    || '<div class="queue-empty">No completed jobs yet.</div>';
+  const progressHTML = inProgress.map(queueItem).join('') || '<div class="queue-empty">No active intakes.</div>';
+  const completedHTML = completed.map(queueItem).join('') || '<div class="queue-empty">No completed jobs yet.</div>';
+  if ($('#queueInProgressList').innerHTML !== progressHTML) $('#queueInProgressList').innerHTML = progressHTML;
+  if ($('#queueCompletedList').innerHTML !== completedHTML) $('#queueCompletedList').innerHTML = completedHTML;
   renderSelectedIntake(selectedRecord());
 }
 
@@ -944,8 +957,12 @@ function selectRecord(id) {
   state.selectedRecordId = id;
   state.intake = record;
   renderQueue();
-  if (window.innerWidth < 850) {
-    $('#selectedIntake')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (window.matchMedia('(width < 760px)').matches) {
+    $('#selectedIntakeTitle')?.focus({ preventScroll: true });
+    $('#selectedIntake')?.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      block: 'start',
+    });
   }
 }
 
@@ -1012,6 +1029,7 @@ function resetIntake() {
 }
 
 function openNewIntake() {
+  setNavigationOpen(false);
   resetIntake();
   const dialog = $('#newIntakeDialog');
   if (dialog && !dialog.open) dialog.showModal();
@@ -1035,17 +1053,53 @@ $('#captureSideButton').addEventListener('click', () => captureCurrentSide(true)
 $('#rescanButton').addEventListener('click', openNewIntake);
 $('#newIntakeTop').addEventListener('click', openNewIntake);
 $('#newIntakeHero')?.addEventListener('click', openNewIntake);
+$('#newIntakeMobile')?.addEventListener('click', openNewIntake);
 $('#closeIntakeDialog').addEventListener('click', () => $('#newIntakeDialog').close());
 $('#newIntakeDialog').addEventListener('close', stopCamera);
 $('#refreshButton').addEventListener('click', refreshQueue);
 document.addEventListener('click', (event) => {
+  const filterButton = event.target.closest('[data-queue-filter]');
+  if (filterButton) setQueueFilter(filterButton.dataset.queueFilter);
   const recordButton = event.target.closest('[data-record-id]');
   if (recordButton) selectRecord(recordButton.dataset.recordId);
 });
-$('#logoutButton').addEventListener('click', async () => {
+async function signOut() {
   await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
   location.replace('/login');
+}
+$('#logoutButton').addEventListener('click', signOut);
+$('#mobileLogoutButton').addEventListener('click', signOut);
+
+function setNavigationOpen(open) {
+  $('.top-nav').classList.toggle('navigation-open', open);
+  $('#menuButton').setAttribute('aria-expanded', String(open));
+  $('#menuButton').setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+  $('#menuButton span').textContent = open ? '×' : '☰';
+}
+
+$('#menuButton').addEventListener('click', () => {
+  setNavigationOpen($('#menuButton').getAttribute('aria-expanded') !== 'true');
 });
+$('#primaryNavigation').addEventListener('click', (event) => {
+  if (event.target.closest('a, button')) setNavigationOpen(false);
+});
+document.addEventListener('click', (event) => {
+  if (!event.target.closest('.top-nav')) setNavigationOpen(false);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && $('#menuButton').getAttribute('aria-expanded') === 'true') {
+    setNavigationOpen(false);
+    $('#menuButton').focus();
+  }
+});
+$('.top-nav').addEventListener('focusout', (event) => {
+  if (!event.currentTarget.contains(event.relatedTarget)) setNavigationOpen(false);
+});
+window.matchMedia('(max-width: 1100px)').addEventListener('change', () => setNavigationOpen(false));
+
+$('#receptionDate').textContent = `RECEPTION / ${new Intl.DateTimeFormat('en-GB', {
+  day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Dubai',
+}).format(new Date()).toUpperCase()}`;
 
 (async () => {
   if (await ensureSession()) {
