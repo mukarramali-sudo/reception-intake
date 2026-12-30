@@ -38,7 +38,7 @@ async function fetchVin(vin) {
   }
 }
 
-async function enrichVehicleIdentity(details) {
+async function decodePrimary(details) {
   const vehicle = details.vehicle || {};
   const vin = normalizeVin(vehicle.vin);
   const chassis = normalizeVin(vehicle.chassisNo);
@@ -87,6 +87,74 @@ async function enrichVehicleIdentity(details) {
     lookup.status = 'unavailable';
   }
   return apply();
+}
+
+const globalCache = new Map();
+const inFlight = new Map();
+
+async function globalDecode(vin, key) {
+  const cached = globalCache.get(vin);
+  if (cached && Date.now() - cached.at < 86400000) return cached.result;
+  if (inFlight.has(vin)) return inFlight.get(vin);
+  const request = (async () => {
+    const response = await fetch(`https://api.auto.dev/vin/${vin}`, {
+      headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' },
+      signal: AbortSignal.timeout(5000),
+      redirect: 'error',
+    });
+    if (response.status === 207) return null;
+    if (response.status !== 200) throw new Error('VIN lookup unavailable');
+    const result = await response.json();
+    if (normalizeVin(result?.vin) !== vin) return null;
+    if (globalCache.size >= 500) globalCache.delete(globalCache.keys().next().value);
+    globalCache.set(vin, { at: Date.now(), result });
+    return result;
+  })();
+  inFlight.set(vin, request);
+  try {
+    return await request;
+  } finally {
+    inFlight.delete(vin);
+  }
+}
+
+async function enrichVehicleIdentity(details) {
+  const primary = await decodePrimary(details);
+  const vehicle = primary.vehicle;
+  const lookup = vehicle.vinLookup;
+  const key = process.env.AUTO_DEV_API_KEY?.trim();
+  if (!key || !['series', 'unconfirmed', 'unavailable'].includes(lookup.status)) return primary;
+  const vin = normalizeVin(vehicle.vin) || normalizeVin(vehicle.chassisNo);
+  try {
+    // Never request a best guess. Only the VIN is sent to the second decoder.
+    const data = await globalDecode(vin, key);
+    if (!data || data.vinValid !== true || data.ambiguous !== false || data.yearAmbiguous
+      || (data.vehicle?.vin && normalizeVin(data.vehicle.vin) !== vin)
+      || typeof data.trim !== 'string' || !clean(data.trim)) return primary;
+    const make = makeKey(data.make);
+    const model = makeKey(data.model).replace(/CLASS$/, '');
+    const year = Number(data.vehicle?.year ?? data.year);
+    if (!make || !model || !Number.isInteger(year) || year < 1886) return primary;
+    for (const expected of [vehicle.make, lookup.decodedMake, data.vehicle?.make]) {
+      if (makeKey(expected) && makeKey(expected) !== make) return primary;
+    }
+    for (const expected of [vehicle.model, lookup.decodedModel, data.vehicle?.model]) {
+      const name = makeKey(expected).replace(/CLASS$/, '');
+      if (name && name !== model && name !== model + makeKey(data.trim)) return primary;
+    }
+    if ([vehicle.year, lookup.decodedYear].some(value => value && Number(value) !== year)) return primary;
+    const variant = clean(data.trim);
+    const source = 'Auto.dev';
+    return {
+      ...primary,
+      vehicle: {
+        ...vehicle, variant, variantSource: source,
+        vinLookup: { source, checkedAt: new Date().toISOString(), status: 'confirmed', variant, trim: variant },
+      },
+    };
+  } catch {
+    return primary;
+  }
 }
 
 module.exports = { normalizeVin, enrichVehicleIdentity };

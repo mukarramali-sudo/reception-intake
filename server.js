@@ -230,7 +230,8 @@ function customerProjection(record) {
       color: cleanText(vehicle.color) || null,
       bodyType: cleanText(vehicle.bodyType) || null,
       powertrain: cleanText(vehicle.powertrain || vehicle.fuelType) || null,
-      variant: vehicle.vinLookup?.status === 'confirmed' ? cleanText(vehicle.variant) : null,
+      variant: vehicle.vinLookup?.status === 'confirmed' && vehicle.variantSource !== 'Auto.dev'
+        ? cleanText(vehicle.variant) : null,
     },
     stages: workflow.stages,
   };
