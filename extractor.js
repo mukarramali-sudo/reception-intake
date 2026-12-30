@@ -5,7 +5,22 @@ const USE_GEMINI = VISION_PROVIDER === 'gemini' || Boolean(GEMINI_API_KEY);
 const VISION_BASE_URL = (process.env.VISION_BASE_URL
   || (USE_GEMINI ? 'https://generativelanguage.googleapis.com/v1beta/openai' : 'https://api.openai.com/v1')
 ).replace(/\/+$/, '');
-const VISION_MODEL = process.env.VISION_MODEL || (USE_GEMINI ? 'gemini-3.5-flash-lite' : 'gpt-4o-mini');
+const DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite';
+const GEMINI_FALLBACK_MODELS = ['gemini-flash-lite-latest'];
+const VISION_MODEL = (process.env.VISION_MODEL || (USE_GEMINI ? DEFAULT_GEMINI_MODEL : 'gpt-4o-mini')).trim();
+// Gemini occasionally answers 503 UNAVAILABLE when one model is overloaded, so
+// keep a short chain of known-good models and fall through them automatically.
+const GEMINI_MODEL_CHAIN = [...new Set([
+  VISION_MODEL,
+  ...String(process.env.VISION_FALLBACK_MODELS || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean),
+  ...(USE_GEMINI ? GEMINI_FALLBACK_MODELS : []),
+])];
+const VISION_TIMEOUT_MS = Math.max(5000, Math.min(45000, Number(process.env.VISION_TIMEOUT_MS) || 25000));
+const VISION_MAX_ATTEMPTS = Math.max(1, Math.min(4, Math.floor(Number(process.env.VISION_MAX_ATTEMPTS) || 2)));
+const RETRYABLE_STATUS = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
 
 const SYSTEM_PROMPT = `
 You extract structured data from UAE vehicle registration cards called a Mulkiya.
@@ -138,56 +153,165 @@ function defaultImageLabel(index) {
   return `MULKIYA ${index === 0 ? 'FRONT' : 'BACK'} IMAGE`;
 }
 
-async function callGemini(dataUrls, prompt, maxTokens, labels = []) {
-  const response = await fetch(
-    'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-    {
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function retryDelayMs(attempt, retryAfter) {
+  const hinted = Number(retryAfter);
+  if (Number.isFinite(hinted) && hinted > 0) return Math.min(hinted * 1000, 3500);
+  return Math.min(650 * (2 ** attempt), 3000);
+}
+
+function upstreamMessage(body) {
+  try {
+    const parsed = JSON.parse(body);
+    const item = Array.isArray(parsed) ? parsed[0] : parsed;
+    return String(item?.error?.message || '').replace(/\s+/g, ' ').trim().slice(0, 240);
+  } catch {
+    return String(body || '').replace(/\s+/g, ' ').trim().slice(0, 240);
+  }
+}
+
+function visionPayload(model, dataUrls, prompt, maxTokens, labels) {
+  return {
+    model,
+    temperature: 0,
+    max_tokens: maxTokens,
+    response_format: { type: 'json_object' },
+    messages: [
+      { role: 'system', content: SYSTEM_PROMPT },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: prompt },
+          ...dataUrls.flatMap((dataUrl, index) => [
+            { type: 'text', text: labels[index] || defaultImageLabel(index) },
+            { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } },
+          ]),
+        ],
+      },
+    ],
+  };
+}
+
+async function postVisionJson(url, apiKey, payload) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), VISION_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${GEMINI_API_KEY}`,
+        Authorization: `Bearer ${apiKey}`,
       },
-      body: JSON.stringify({
-        model: VISION_MODEL,
-        temperature: 0,
-        max_tokens: maxTokens,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: prompt },
-              ...dataUrls.flatMap((dataUrl, index) => [
-                { type: 'text', text: labels[index] || defaultImageLabel(index) },
-                { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } },
-              ]),
-            ],
-          },
-        ],
-      }),
-    },
-  );
-  const body = await response.text();
-  if (!response.ok) {
-    const error = new Error(`Gemini vision API error (${response.status}).`);
-    error.status = 502;
-    error.details = body.slice(0, 500);
-    throw error;
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    const body = await response.text();
+    return { response, body };
+  } finally {
+    clearTimeout(timer);
   }
-  let parsed;
-  try {
-    const payload = JSON.parse(body);
-    const message = payload.choices?.[0]?.message || {};
-    const content = message.content || message.reasoning_content;
-    parsed = parseJsonContent(content);
-  } catch (error) {
-    if (error.message === 'The vision model did not return valid JSON.') throw error;
-    const parseError = new Error('Gemini did not return valid JSON.');
-    parseError.status = 502;
-    throw parseError;
+}
+
+function extractionFromPayload(body) {
+  const payload = JSON.parse(body);
+  const message = payload.choices?.[0]?.message || {};
+  const parsed = parseJsonContent(message.content);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('The vision model did not return a JSON object.');
   }
-  return objectOrEmpty(parsed);
+  return parsed;
+}
+
+function describeAttemptFailure(tag, model, attempt, status, message) {
+  console.warn(`[vision] ${model} attempt ${attempt + 1} failed (${status})${tag ? ` [${tag}]` : ''}: ${message}`);
+}
+
+async function callGemini(dataUrls, prompt, maxTokens, labels = []) {
+  const url = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
+  const attempts = [];
+  models: for (const model of GEMINI_MODEL_CHAIN) {
+    for (let attempt = 0; attempt < VISION_MAX_ATTEMPTS; attempt += 1) {
+      let response;
+      let body = '';
+      try {
+        ({ response, body } = await postVisionJson(
+          url,
+          GEMINI_API_KEY,
+          visionPayload(model, dataUrls, prompt, maxTokens, labels),
+        ));
+      } catch (error) {
+        const timedOut = error?.name === 'AbortError';
+        const status = timedOut ? 'timeout' : 'network';
+        const message = timedOut
+          ? `Timed out after ${Math.round(VISION_TIMEOUT_MS / 1000)}s.`
+          : `Network error: ${error?.message || 'unreachable'}`;
+        attempts.push({ model, status, message });
+        describeAttemptFailure('', model, attempt, status, message);
+        if (attempt + 1 < VISION_MAX_ATTEMPTS) {
+          await sleep(retryDelayMs(attempt));
+          continue;
+        }
+        break;
+      }
+
+      if (!response.ok) {
+        const message = upstreamMessage(body);
+        attempts.push({ model, status: response.status, message });
+        describeAttemptFailure('', model, attempt, response.status, message);
+        // Missing models may fall back; invalid images/credentials must not
+        // trigger more requests to other models.
+        if (!RETRYABLE_STATUS.has(response.status) && response.status !== 404) break models;
+        if (RETRYABLE_STATUS.has(response.status) && attempt + 1 < VISION_MAX_ATTEMPTS) {
+          await sleep(retryDelayMs(attempt, response.headers.get('retry-after')));
+          continue;
+        }
+        break;
+      }
+
+      try {
+        const parsed = extractionFromPayload(body);
+        if (model !== VISION_MODEL) {
+          console.warn(`[vision] Answered with fallback model ${model}; primary ${VISION_MODEL} was unavailable.`);
+        }
+        return { data: objectOrEmpty(parsed), model };
+      } catch (error) {
+        const message = error?.message || 'Invalid JSON';
+        attempts.push({ model, status: 'invalid-json', message });
+        describeAttemptFailure('', model, attempt, 'invalid-json', message);
+        if (attempt + 1 < VISION_MAX_ATTEMPTS) {
+          await sleep(retryDelayMs(attempt));
+          continue;
+        }
+        break;
+      }
+    }
+  }
+
+  const last = attempts[attempts.length - 1] || {};
+  const status = typeof last.status === 'number' ? last.status : null;
+  let message = 'Gemini vision could not be reached. Check the connection and try again.';
+  if (status === 429 || status === 503) {
+    message = `Gemini vision is busy right now (${status}). Please scan again in a few seconds.`;
+  } else if (status === 404) {
+    message = 'The configured Gemini model is unavailable. Please try again or update VISION_MODEL.';
+  } else if (last.status === 'timeout') {
+    message = 'Gemini vision timed out. Please scan again.';
+  } else if (last.status === 'invalid-json') {
+    message = 'Gemini could not read a complete result. Please scan again.';
+  } else if (status === 400) {
+    message = 'Gemini could not process the images. Please upload clear JPG or PNG photos of both sides.';
+  } else if (status === 401 || status === 403) {
+    message = 'Gemini access is unavailable. Please check the API key configuration.';
+  } else if (status) {
+    message = `Gemini vision API error (${status}). Please try again.`;
+  }
+  const error = new Error(message);
+  error.status = status === 429 || status === 503 ? 503 : 502;
+  error.details = JSON.stringify({ attempts }).slice(0, 1200);
+  throw error;
 }
 
 async function callVision(dataUrls, prompt = MULKIYA_PROMPT, maxTokens = 3000, labels = []) {
@@ -197,7 +321,8 @@ async function callVision(dataUrls, prompt = MULKIYA_PROMPT, maxTokens = 3000, l
       error.status = 503;
       throw error;
     }
-    return callGemini(dataUrls, prompt, maxTokens, labels);
+    const result = await callGemini(dataUrls, prompt, maxTokens, labels);
+    return { ...result, provider: 'gemini' };
   }
   if (!VISION_API_KEY) {
     const error = new Error('VISION_API_KEY is not configured.');
@@ -205,63 +330,83 @@ async function callVision(dataUrls, prompt = MULKIYA_PROMPT, maxTokens = 3000, l
     throw error;
   }
 
-  const response = await fetch(`${VISION_BASE_URL}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    Authorization: `Bearer ${VISION_API_KEY}`,
-    },
-    body: JSON.stringify({
-      model: VISION_MODEL,
-      temperature: 0,
-      max_tokens: 1400,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        {
-          role: 'user',
-          content: [
-             { type: 'text', text: prompt },
-             ...dataUrls.flatMap((dataUrl, index) => [
-              { type: 'text', text: labels[index] || defaultImageLabel(index) },
-              { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } },
-            ]),
-          ],
-        },
-      ],
-    }),
-  });
+  const url = `${VISION_BASE_URL}/chat/completions`;
+  const attempts = [];
+  for (let attempt = 0; attempt < VISION_MAX_ATTEMPTS; attempt += 1) {
+    let response;
+    let body = '';
+    try {
+      ({ response, body } = await postVisionJson(
+        url,
+        VISION_API_KEY,
+        visionPayload(VISION_MODEL, dataUrls, prompt, maxTokens, labels),
+      ));
+    } catch (error) {
+      const timedOut = error?.name === 'AbortError';
+      const status = timedOut ? 'timeout' : 'network';
+      const message = timedOut
+        ? `Timed out after ${Math.round(VISION_TIMEOUT_MS / 1000)}s.`
+        : `Network error: ${error?.message || 'unreachable'}`;
+      attempts.push({ model: VISION_MODEL, status, message });
+      describeAttemptFailure('', VISION_MODEL, attempt, status, message);
+      if (attempt + 1 < VISION_MAX_ATTEMPTS) {
+        await sleep(retryDelayMs(attempt));
+        continue;
+      }
+      break;
+    }
 
-  const body = await response.text();
-  if (!response.ok) {
-    const error = new Error(`Vision API error (${response.status}).`);
-    error.status = 502;
-    error.details = body.slice(0, 500);
-    throw error;
+    if (!response.ok) {
+      const message = upstreamMessage(body);
+      attempts.push({ model: VISION_MODEL, status: response.status, message });
+      describeAttemptFailure('', VISION_MODEL, attempt, response.status, message);
+      if (RETRYABLE_STATUS.has(response.status) && attempt + 1 < VISION_MAX_ATTEMPTS) {
+        await sleep(retryDelayMs(attempt, response.headers.get('retry-after')));
+        continue;
+      }
+      break;
+    }
+
+    try {
+      const parsed = extractionFromPayload(body);
+      return { data: objectOrEmpty(parsed), model: VISION_MODEL, provider: VISION_PROVIDER };
+    } catch (error) {
+      const message = error?.message || 'Invalid JSON';
+      attempts.push({ model: VISION_MODEL, status: 'invalid-json', message });
+      describeAttemptFailure('', VISION_MODEL, attempt, 'invalid-json', message);
+      if (attempt + 1 < VISION_MAX_ATTEMPTS) {
+        await sleep(retryDelayMs(attempt));
+        continue;
+      }
+      break;
+    }
   }
 
-  let parsed;
-  try {
-    const json = JSON.parse(body);
-    const content = json.choices?.[0]?.message?.content;
-    parsed = parseJsonContent(content);
-  } catch {
-    const error = new Error('The vision model did not return valid JSON.');
-    error.status = 502;
-    throw error;
+  const last = attempts[attempts.length - 1] || {};
+  const status = typeof last.status === 'number' ? last.status : null;
+  let message = 'Vision API could not be reached. Check the connection and try again.';
+  if (status === 429 || status === 503) {
+    message = `Vision API is busy right now (${status}). Please scan again in a few seconds.`;
+  } else if (last.status === 'timeout') {
+    message = 'Vision API timed out. Please scan again.';
+  } else if (status) {
+    message = `Vision API error (${status}). Please try again.`;
   }
-
-  return objectOrEmpty(parsed);
+  const error = new Error(message);
+  error.status = status === 429 || status === 503 ? 503 : 502;
+  error.details = JSON.stringify({ attempts }).slice(0, 1200);
+  throw error;
 }
 
 async function extractMulkia(frontDataUrl, backDataUrl) {
   const dataUrls = [frontDataUrl, backDataUrl].filter(Boolean);
-  if (!dataUrls.length) {
+  if (dataUrls.length !== 2) {
     const error = new Error('Both Mulkiya images are required.');
     error.status = 400;
     throw error;
   }
-  const raw = await callVision(dataUrls, MULKIYA_PROMPT, 3000);
+  const vision = await callVision(dataUrls, MULKIYA_PROMPT, 3000);
+  const raw = vision.data;
   const plate = objectOrEmpty(raw.plate);
   const owner = objectOrEmpty(raw.owner);
   const vehicle = objectOrEmpty(raw.vehicle);
@@ -299,9 +444,9 @@ async function extractMulkia(frontDataUrl, backDataUrl) {
     confidence: typeof raw.confidence === 'number' ? raw.confidence : null,
     rawText: typeof raw.rawText === 'string' ? raw.rawText : '',
     meta: {
-      model: VISION_MODEL,
+      model: vision.model,
       providerBaseUrl: VISION_BASE_URL,
-      provider: USE_GEMINI ? 'gemini' : VISION_PROVIDER,
+      provider: vision.provider,
       sidesRead: dataUrls.length,
     },
   };
@@ -309,7 +454,8 @@ async function extractMulkia(frontDataUrl, backDataUrl) {
 
 async function verifyMulkia(dataUrl, expectedSide = 'front') {
   const side = expectedSide === 'back' ? 'back' : 'front';
-  const raw = await callVision([dataUrl], MULKIYA_VERIFY_PROMPT(side), 350);
+  const vision = await callVision([dataUrl], MULKIYA_VERIFY_PROMPT(side), 350);
+  const raw = vision.data;
   const detectedSide = ['front', 'back', 'other'].includes(raw.side) ? raw.side : 'other';
   const allCornersVisible = raw.allCornersVisible === true;
   const confidence = typeof raw.confidence === 'number'
@@ -389,12 +535,13 @@ async function inspectVehicle(details, imageDataUrls) {
     'RIGHT SIDE EXTERIOR',
     'ODOMETER AND FUEL CLUSTER',
   ];
-  const raw = await callVision(
+  const vision = await callVision(
     dataUrls,
     DRIVER_INSPECTION_PROMPT(details),
     1800,
     labels,
   );
+  const raw = vision.data;
   const warnings = Array.isArray(raw.warningLights)
     ? raw.warningLights.filter((item) => typeof item === 'string').map((item) => item.trim()).filter(Boolean)
     : [];
@@ -428,7 +575,7 @@ async function inspectVehicle(details, imageDataUrls) {
     exteriorCondition: raw.exteriorCondition || 'Not read',
     confidence: typeof raw.confidence === 'number' ? raw.confidence : null,
     rawText: typeof raw.rawText === 'string' ? raw.rawText : '',
-    meta: { model: VISION_MODEL, provider: USE_GEMINI ? 'gemini' : VISION_PROVIDER },
+    meta: { model: vision.model, provider: vision.provider },
   };
 }
 

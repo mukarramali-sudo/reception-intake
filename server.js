@@ -482,7 +482,7 @@ app.get('/api/health', (_request, response) => {
     visionConfigured: Boolean(process.env.VISION_API_KEY || process.env.GEMINI_API_KEY),
     provider: process.env.VISION_PROVIDER || (process.env.GEMINI_API_KEY ? 'gemini' : 'openrouter'),
     model: process.env.VISION_MODEL
-      || (process.env.GEMINI_API_KEY ? 'gemini-3.5-flash-lite' : 'gpt-4o-mini'),
+      || (process.env.GEMINI_API_KEY ? 'gemini-3.1-flash-lite' : 'gpt-4o-mini'),
     loginConfigured: Boolean(RECEPTION_PASSWORD),
     driverConfigured: Boolean(DRIVER_PASSWORD),
     storageConfigured: Boolean(SUPABASE_URL && SUPABASE_SECRET_KEY),
