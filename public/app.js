@@ -19,11 +19,13 @@ const state = {
   queueFilter: 'in-progress',
   queueFilterChosen: false,
   selectedRecordId: '',
+  variantChecks: new Set(),
+  variantInFlight: new Set(),
 };
 
 const WORKFLOW_STAGE_LABELS = [
   'Card scanned',
-  'Saved to CRM',
+  'Database save',
   'Vehicle photos',
   'Job request',
 ];
@@ -230,22 +232,21 @@ function renderWorkflowTop(record = state.intake || state.records[0]) {
     topCurrent.textContent = currentLabel;
     topCurrent.className = `workflow-top-current ${record?.stage === 'job' ? 'complete' : ''}`.trim();
   }
-  const progressKey = `${record?.id || ''}:${record?.stage || ''}:${currentIndex}`;
+  const progressKey = `${record?.id || ''}:${record?.stage || ''}:${currentIndex}:${JSON.stringify(record?.customer?.stages || [])}`;
   if (topSteps.dataset.progressKey === progressKey) return;
   topSteps.dataset.progressKey = progressKey;
   topSteps.innerHTML = WORKFLOW_STAGE_LABELS.map((label, index) => {
-    const stepState = !record
+    const stepState = index === 2 && !record?.driverPhotos?.some(photo => photo.available)
+      ? 'upcoming' : record?.customer?.stages?.[index]?.state || (!record
       ? 'upcoming'
-      : record.stage === 'job' && index <= currentIndex
-        ? 'complete'
       : index < currentIndex
         ? 'complete'
         : index === currentIndex
           ? 'current'
-          : 'upcoming';
+          : 'upcoming');
     return `<div class="workflow-top-step ${stepState}" style="--step-index:${index}">
       ${workflowStepNode(WORKFLOW_STAGE_ICONS[index], stepState, 18)}
-      <strong>${esc(label)}</strong>
+      <strong>${esc(record?.customer?.stages?.[index]?.label || label)}</strong>
     </div>`;
   }).join('');
 }
@@ -295,6 +296,13 @@ function recordPhoto(record, slot) {
 }
 
 function workflowStatus(record, index) {
+  const step = record?.customer?.stages?.[index];
+  if (step) {
+    if (step.state === 'complete') return 'Done';
+    if (step.state === 'upcoming') return 'Pending';
+    if (index === 2) return record.customer.photoCount === 5 ? 'Needs verification' : 'Awaiting uploads';
+    return 'Waiting';
+  }
   const stageIndex = record?.customer?.stageIndex ?? -1;
   if (record?.stage === 'job' && index <= stageIndex) return 'Complete';
   if (index < stageIndex) return 'Done';
@@ -393,10 +401,11 @@ async function scanMulkia() {
     const result = await request('/api/scan-mulkia', { method: 'POST', body: form });
     state.details = result.details;
     state.intake = result.intake;
+    state.selectedRecordId = result.intake.id;
     $('#newIntakeDialog')?.close();
     renderDetails();
     renderProcess(state.intake);
-    setMessage('Card saved to CRM and assigned to the driver automatically. Vehicle photos will advance this intake to a job request.', 'success');
+    setMessage(`${result.intake.stages[1].label}. ${result.intake.stageLabel}.`, 'success');
     await loadRecords();
   } catch (error) {
     setMessage(error.message, 'error');
@@ -672,6 +681,7 @@ function renderDetails() {
     ['Plate number', plate.number, false],
     ['Make', vehicle.make, false],
     ['Model', vehicle.model, false],
+    ['Variant / trim', vehicle.variant || 'Not confirmed by VIN', false],
     ['Year', vehicle.year, false],
     ['Colour', vehicle.color, false],
     ['Engine type', englishPowertrain(vehicle.powertrain), false],
@@ -742,6 +752,16 @@ function renderSelectedIntake(record = selectedRecord()) {
   const capturedPhotos = photos.filter(({ photo }) => photo?.available).length;
   const powertrain = englishPowertrain(inspection.powertrain || vehicle.powertrain);
   const bodyType = englishBodyType(vehicle.bodyType);
+  const lookup = vehicle.vinLookup;
+  const variantLabel = vehicle.variant || 'Not confirmed by VIN';
+  const variantHint = state.variantInFlight.has(record.id) ? 'Checking chassis…'
+    : lookup?.status === 'confirmed' ? 'Trim confirmed · NHTSA vPIC'
+      : lookup?.status === 'series' ? 'Series identified · exact trim not supplied'
+        : lookup?.status === 'missing' ? 'Chassis number not read'
+          : lookup?.status === 'invalid' ? 'A complete 17-character VIN is needed'
+            : lookup?.status === 'conflict' ? 'VIN and registration details need checking'
+              : lookup?.status === 'unavailable' ? 'Lookup unavailable · try again'
+                : lookup ? 'No confirmed trim returned for this VIN' : 'Checking chassis identifies the variant';
   const vehicleLabel = englishVehicleLabel(
     customer.vehicle?.label || vehicle.label,
     bodyType !== 'Not read' ? bodyType : 'Vehicle details pending',
@@ -773,6 +793,11 @@ function renderSelectedIntake(record = selectedRecord()) {
       <div class="identity-field">
         ${workflowIcon('car', 16)}
         <span><small>Vehicle type</small><strong>${esc(bodyType)}</strong></span>
+      </div>
+      <div class="identity-field vehicle-variant-field">
+        ${workflowIcon('car', 16)}
+        <span><small>Vehicle variant / trim</small><strong>${esc(variantLabel)}</strong><small>${esc(variantHint)}</small></span>
+        <button class="vin-check-button" type="button" data-check-vin="${esc(record.id)}" ${state.variantInFlight.has(record.id) ? 'disabled' : ''}>Check chassis</button>
       </div>
     </div>
   `;
@@ -844,7 +869,7 @@ function renderSelectedIntake(record = selectedRecord()) {
         </div>`;
       }).join('')}
     </div>
-  ` : '';
+  ` : `<div class="vehicle-photo-empty"><strong>Awaiting vehicle photos · 0 / 5 uploaded</strong><span>${record.needsMulkiya ? 'Upload the registration card and vehicle photos to continue.' : 'The Mulkiya scan is saved. The driver still needs to upload the front, rear, left, right and odometer photos.'}</span></div>`;
 
   $('#selectedWorkflow').innerHTML = `
     <div class="selected-section-heading">
@@ -856,16 +881,14 @@ function renderSelectedIntake(record = selectedRecord()) {
     <div class="workflow-status-list">
       ${WORKFLOW_STAGE_LABELS.map((label, index) => {
         const customerStage = customer.stages?.[index];
-         const stepState = record.stage === 'job' && index <= (customer.stageIndex ?? -1)
-           ? 'complete'
-           : customerStage?.state || (
+        const stepState = index === 2 && !capturedPhotos ? 'upcoming' : customerStage?.state || (
            index < (customer.stageIndex ?? -1) ? 'complete'
             : index === (customer.stageIndex ?? -1) ? 'current'
               : 'upcoming'
         );
         return `<div class="workflow-status-row ${stepState}">
             ${workflowStatusIcon(WORKFLOW_STAGE_ICONS[index], stepState, 18)}
-          <span class="workflow-status-copy"><strong>${esc(label)}</strong><small>${index === 0 ? 'Registration card read' : index === 1 ? 'Customer record stored' : index === 2 ? `${capturedPhotos} of ${PHOTO_SLOTS.length} vehicle photos` : 'Workshop request'}</small></span>
+          <span class="workflow-status-copy"><strong>${esc(customerStage?.label || label)}</strong><small>${index === 0 ? 'Registration card' : index === 1 ? 'Intake record' : index === 2 ? `${capturedPhotos} of ${PHOTO_SLOTS.length} vehicle photos` : 'Workshop request'}</small></span>
           <b>${esc(workflowStatus(record, index))}</b>
         </div>`;
       }).join('')}
@@ -908,7 +931,7 @@ function renderQueue() {
       ? 'Card needed'
       : record.stage === 'job'
         ? 'Complete'
-        : currentStage?.shortLabel || 'Processing';
+        : customer.stageLabel || currentStage?.shortLabel || 'Processing';
     const stageClass = record.needsMulkiya ? 'pending' : record.stage === 'driver' ? 'driver' : record.stage === 'job' ? 'complete' : '';
     const selected = selectedRecord()?.id === record.id;
     const photos = (record.driverPhotos || []).filter((photo) => photo.available).length;
@@ -949,6 +972,12 @@ async function loadRecords() {
         || '';
     }
     renderQueue();
+    const selected = selectedRecord();
+    if (selected && !selected.vehicle?.vinLookup
+      && (selected.vehicle?.vin || selected.vehicle?.chassisNo)
+      && !state.variantChecks.has(selected.id)) {
+      checkVehicleVariant(selected.id);
+    }
   } catch (error) {
     $('#queueInProgressList').innerHTML = `<div class="queue-empty">${esc(error.message)}</div>`;
     $('#queueCompletedList').innerHTML = '';
@@ -961,12 +990,32 @@ function selectRecord(id) {
   state.selectedRecordId = id;
   state.intake = record;
   renderQueue();
+  if (!record.vehicle?.vinLookup && (record.vehicle?.vin || record.vehicle?.chassisNo)
+    && !state.variantChecks.has(record.id)) checkVehicleVariant(record.id);
   if (window.matchMedia('(width < 760px)').matches) {
     $('#selectedIntakeTitle')?.focus({ preventScroll: true });
     $('#selectedIntake')?.scrollIntoView({
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
       block: 'start',
     });
+  }
+}
+
+async function checkVehicleVariant(id) {
+  if (state.variantInFlight.has(id)) return;
+  state.variantChecks.add(id);
+  state.variantInFlight.add(id);
+  if (selectedRecord()?.id === id) renderSelectedIntake(selectedRecord());
+  try {
+    const { intake } = await request(`/api/intakes/${encodeURIComponent(id)}/decode-vin`, { method: 'POST' });
+    state.records = state.records.map((record) => record.id === id ? intake : record);
+    if (state.intake?.id === id) state.intake = intake;
+  } catch {
+    const record = state.records.find((item) => item.id === id);
+    if (record?.vehicle) record.vehicle.vinLookup = { status: 'unavailable' };
+  } finally {
+    state.variantInFlight.delete(id);
+    if (selectedRecord()?.id === id) renderSelectedIntake(selectedRecord());
   }
 }
 
@@ -1090,6 +1139,8 @@ $('#mulkiyaViewerDialog')?.addEventListener('click', (event) => {
   if (event.target === event.currentTarget) closeMulkiyaViewer();
 });
 document.addEventListener('click', (event) => {
+  const vinButton = event.target.closest('[data-check-vin]');
+  if (vinButton) checkVehicleVariant(vinButton.dataset.checkVin);
   const filterButton = event.target.closest('[data-queue-filter]');
   if (filterButton) setQueueFilter(filterButton.dataset.queueFilter);
   const recordButton = event.target.closest('[data-record-id]');

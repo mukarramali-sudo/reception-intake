@@ -1412,6 +1412,23 @@ body:has(.intake-dialog[open]) { overflow: hidden; }
    UAE long-plate designs (520 x 110 mm) and private scanned Mulkiya gallery
    ========================================================================== */
 .selected-intake-content > #selectedMulkiya { grid-column: 1 / -1; }
+.selected-identifiers { gap: 8px; }
+.vehicle-variant-field { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 9px; }
+.vehicle-variant-field > span { display: grid; gap: 4px; min-width: 0; }
+.vehicle-variant-field strong, .vehicle-variant-field small { overflow-wrap: anywhere; }
+.vehicle-variant-field small:last-child { font-size: 10px; font-weight: 500; line-height: 1.4; }
+.vin-check-button { padding: 8px 10px; border: 1px solid #d9d9d6; border-radius: 8px; background: #fff; color: #222; font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; }
+.vin-check-button:disabled { opacity: .55; cursor: wait; }
+.vin-check-button:focus-visible { outline: 2px solid var(--saro-blue); outline-offset: 2px; }
+.vehicle-photo-empty { display: grid; gap: 8px; padding: 18px; border: 1px dashed #d8d8d5; border-radius: 12px; background: #f7f7f5; }
+.vehicle-photo-empty strong { font-size: 13px; }
+.vehicle-photo-empty span { color: #777; font-size: 12px; line-height: 1.5; }
+@media (width < 760px) {
+  .selected-identifiers { display: grid; margin-top: 12px; }
+  .selected-identifiers > .identity-field:not(.vehicle-variant-field) { display: none; }
+  .vehicle-variant-field { grid-template-columns: 18px minmax(0, 1fr); }
+  .vehicle-variant-field .vin-check-button { grid-column: 2; justify-self: start; min-height: 34px; }
+}
 
 .mulkiya-count { flex-shrink: 0; color: #35507a; background: #edf3ff; }
 .mulkiya-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

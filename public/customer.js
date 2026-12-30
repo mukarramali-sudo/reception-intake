@@ -26,26 +26,28 @@ function render(data) {
         ${plateLogo(data.plate, data.city)}
         <div>
           <h2>${esc(data.vehicle.label)}</h2>
-          <p>Vehicle received at the reception desk</p>
+          <p>${data.vehicle.variant ? `Variant: ${esc(data.vehicle.variant)}` : 'Vehicle received at the reception desk'}</p>
         </div>
       </div>
       <span class="customer-city">● ${esc(data.city)}</span>
     </div>
   `;
-  const progress = Math.round(((data.stageIndex + 1) / Math.max(1, data.stages.length)) * 100);
+  const progress = data.progressPercent ?? Math.round(
+    data.stages.filter((stage) => stage.state === 'complete').length / Math.max(1, data.stages.length) * 100,
+  );
   $('#customerProgressFill').style.width = `${progress}%`;
   $('#customerProgressLabel').textContent = data.needsMulkiya
     ? 'Waiting for card scan'
     : data.stage === 'job'
     ? 'Complete · job created automatically'
-    : data.stages[data.stageIndex]?.label || 'Processing';
+    : data.stageLabel || data.stages[data.stageIndex]?.label || 'Processing';
   $('#customerTimeline').innerHTML = `
     <div class="timeline">
       ${data.stages.map((stage) => `
         <div class="timeline-row ${stage.state}">
           <span class="timeline-dot"></span>
           <span class="timeline-label">${esc(stage.label)}</span>
-          <span class="timeline-state">${stage.state === 'complete' ? 'Done' : stage.state === 'current' ? 'In progress' : 'Next'}</span>
+          <span class="timeline-state">${stage.state === 'complete' ? 'Done' : stage.state === 'current' ? (stage.key === 'driver' ? 'Awaiting verification' : 'In progress') : 'Pending'}</span>
         </div>
       `).join('')}
     </div>
