@@ -84,16 +84,6 @@ async function ensureSession() {
   return true;
 }
 
-const EMIRATE_PLATES = [
-  { key: 'abu-dhabi', name: 'Abu Dhabi', code: 'AD', matches: ['abu dhabi', 'أبوظبي'] },
-  { key: 'dubai', name: 'Dubai', code: 'DUB', matches: ['dubai', 'دبي'] },
-  { key: 'sharjah', name: 'Sharjah', code: 'SHJ', matches: ['sharjah', 'الشارقة'] },
-  { key: 'ajman', name: 'Ajman', code: 'AJM', matches: ['ajman', 'عجمان'] },
-  { key: 'umm-al-quwain', name: 'Umm Al Quwain', code: 'UAQ', matches: ['umm al quwain', 'umm al-quwain', 'أم القيوين'] },
-  { key: 'fujairah', name: 'Fujairah', code: 'FUJ', matches: ['fujairah', 'الفجيرة'] },
-  { key: 'ras-al-khaimah', name: 'Ras Al Khaimah', code: 'RAK', matches: ['ras al khaimah', 'ras-al-khaimah', 'رأس الخيمة'] },
-];
-
 const POWERTRAIN_ENGLISH = {
   petrol: 'Petrol',
   gasoline: 'Petrol',
@@ -156,16 +146,6 @@ const BODY_TYPE_ENGLISH = {
   'فان': 'Van',
 };
 
-function emiratePlate(value) {
-  const normalized = String(value || '').trim().toLowerCase();
-  return EMIRATE_PLATES.find((item) => item.matches.some((match) => normalized.includes(match)))
-    || {
-      key: 'generic',
-      name: value || 'United Arab Emirates',
-      code: normalized ? normalized.replace(/[^a-z0-9]/g, '').slice(0, 3).toUpperCase() : 'UAE',
-    };
-}
-
 function englishPowertrain(value) {
   const key = String(value || '').trim().toLowerCase();
   if (POWERTRAIN_ENGLISH[key]) return POWERTRAIN_ENGLISH[key];
@@ -206,14 +186,7 @@ function englishVehicleLabel(value, fallback = 'Vehicle details pending') {
 }
 
 function plateLogo(plate = {}, city = '') {
-  const location = emiratePlate(plate.emirate || plate.city || city);
-  return `<div class="plate-logo plate-${location.key}" aria-label="${esc(location.name)} plate ${esc(plate.code)} ${esc(plate.number)}">
-    <div class="plate-side">${esc(location.code)}</div>
-    <div class="plate-content">
-      <span class="plate-code">${esc(plate.code || 'CODE')}</span>
-      <span class="plate-number">${esc(plate.number || '—')}</span>
-    </div>
-  </div>`;
+  return window.SaroPlates.plateLogo(plate, city);
 }
 
 function workflowStepNode(stage, state, size = 18) {
@@ -818,6 +791,37 @@ function renderSelectedIntake(record = selectedRecord()) {
     </div>
   `).join('');
 
+  const uploadedMulkiya = (record.mulkiyaPhotos || [])
+    .filter((photo) => photo?.available && photo.url)
+    .map((photo) => ({
+      ...photo,
+      label: photo.side === 'back' ? 'Back side' : 'Front side',
+      tag: photo.side === 'back' ? 'BACK' : 'FRONT',
+      hint: photo.side === 'back' ? 'Vehicle & chassis' : 'Owner & plate',
+      title: photo.side === 'back' ? 'Mulkiya back side' : 'Mulkiya front side',
+    }));
+  $('#selectedMulkiya').innerHTML = uploadedMulkiya.length ? `
+    <div class="selected-section-heading">
+      <div>
+        <p class="eyebrow">REGISTRATION CARD</p>
+        <h3>Scanned Mulkiya</h3>
+      </div>
+      <span class="photo-count mulkiya-count">${uploadedMulkiya.length} / 2 sides · private</span>
+    </div>
+    <div class="mulkiya-gallery">
+      ${uploadedMulkiya.map((photo) => `
+        <button type="button" class="mulkiya-card" data-mulkiya-url="${esc(photo.url)}" data-mulkiya-title="${esc(photo.title)}" aria-label="Enlarge ${esc(photo.title)}">
+          <span class="mulkiya-thumb">
+            <img src="${esc(photo.url)}" alt="${esc(photo.title)}" loading="lazy">
+            <span class="mulkiya-tag">${esc(photo.tag)}</span>
+            <span class="mulkiya-zoom" aria-hidden="true">↗</span>
+          </span>
+          <span class="mulkiya-caption"><strong>${esc(photo.label)}</strong><small>${esc(photo.hint)}</small></span>
+        </button>
+      `).join('')}
+    </div>
+  ` : '';
+
   const uploadedPhotos = photos.filter(({ photo }) => photo?.available);
   $('#selectedPhotos').innerHTML = uploadedPhotos.length ? `
     <div class="selected-section-heading">
@@ -1057,11 +1061,29 @@ $('#newIntakeMobile')?.addEventListener('click', openNewIntake);
 $('#closeIntakeDialog').addEventListener('click', () => $('#newIntakeDialog').close());
 $('#newIntakeDialog').addEventListener('close', stopCamera);
 $('#refreshButton').addEventListener('click', refreshQueue);
+function closeMulkiyaViewer() {
+  const dialog = $('#mulkiyaViewerDialog');
+  if (dialog?.open) dialog.close();
+}
+
+$('#closeMulkiyaViewer')?.addEventListener('click', closeMulkiyaViewer);
+$('#mulkiyaViewerDialog')?.addEventListener('click', (event) => {
+  if (event.target === event.currentTarget) closeMulkiyaViewer();
+});
 document.addEventListener('click', (event) => {
   const filterButton = event.target.closest('[data-queue-filter]');
   if (filterButton) setQueueFilter(filterButton.dataset.queueFilter);
   const recordButton = event.target.closest('[data-record-id]');
   if (recordButton) selectRecord(recordButton.dataset.recordId);
+  const mulkiyaButton = event.target.closest('[data-mulkiya-url]');
+  if (mulkiyaButton) {
+    const dialog = $('#mulkiyaViewerDialog');
+    if (!dialog) return;
+    $('#mulkiyaViewerTitle').textContent = mulkiyaButton.dataset.mulkiyaTitle || 'Scanned Mulkiya';
+    $('#mulkiyaViewerImage').src = mulkiyaButton.dataset.mulkiyaUrl;
+    $('#mulkiyaViewerImage').alt = mulkiyaButton.dataset.mulkiyaTitle || 'Scanned Mulkiya';
+    if (!dialog.open) dialog.showModal();
+  }
 });
 async function signOut() {
   await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });

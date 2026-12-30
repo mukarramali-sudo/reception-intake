@@ -7,8 +7,8 @@
   <title>Reception control room · Royal Swiss Auto Service</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/saro.css?v=saro-mobile-v1">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=DM+Sans:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/saro.css?v=uae-plates-mulkiya-v1">
 </head>
 <body class="saro-app">
   <div class="saro-shell">
@@ -144,8 +144,9 @@
               </div>
               <div id="selectedIdentity" class="selected-identity"></div>
               <div id="selectedFacts" class="selected-facts"></div>
+              <section id="selectedMulkiya" class="selected-section selected-mulkiya" aria-label="Scanned Mulkiya"></section>
               <section id="selectedPhotos" class="selected-section"></section>
-               <section id="selectedWorkflow" class="selected-section selected-workflow hidden" aria-hidden="true"></section>
+              <section id="selectedWorkflow" class="selected-section selected-workflow hidden" aria-hidden="true"></section>
             </div>
           </section>
         </div>
@@ -178,6 +179,16 @@
           <div id="previewBox" class="preview-box hidden"><div id="sidePreview" class="side-preview"></div><div><strong id="previewName">Mulkiya sides selected</strong><small id="previewMeta">AI reading starts automatically</small></div></div>
           <div id="scanMessage" class="message" role="status"></div>
         </section>
+      </dialog>
+
+      <dialog id="mulkiyaViewerDialog" class="mulkiya-viewer-dialog" aria-label="Scanned Mulkiya image">
+        <div class="mulkiya-viewer">
+          <div class="mulkiya-viewer-head">
+            <strong id="mulkiyaViewerTitle">Scanned Mulkiya</strong>
+            <button id="closeMulkiyaViewer" class="camera-close" type="button" aria-label="Close Mulkiya image">×</button>
+          </div>
+          <div class="mulkiya-viewer-image-wrap"><img id="mulkiyaViewerImage" alt=""></div>
+        </div>
       </dialog>
 
       <section id="detailsPanel" class="details-panel hidden">
@@ -234,6 +245,7 @@
     <a id="mobileProgressLink" href="#selectedIntake"><span aria-hidden="true">◷</span>Progress</a>
   </nav>
   <script src="/motion.js?v=saro-motion-v3"></script>
-  <script src="/app.js?v=workflow-mobile-v1"></script>
+  <script src="/plates.js?v=uae-plates-v1"></script>
+  <script src="/app.js?v=uae-plates-mulkiya-v1"></script>
 </body>
 </html>
