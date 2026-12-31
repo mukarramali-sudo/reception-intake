@@ -88,11 +88,64 @@
         quad = q.map(([x,y]) => [x/w,y/h]);
       }
     }
-    return quad;
+    return quad && refine(image, quad);
+  }
+
+  // Refit each candidate edge at higher resolution. Sample away from rounded
+  // corners, discard outliers from text and intersect the four fitted lines.
+  function refine(image, quad) {
+    if (!valid(quad)) return null;
+    const src = document.createElement('canvas');
+    const scale = Math.min(1, 1350/Math.max(image.naturalWidth,image.naturalHeight));
+    const w = src.width = Math.round(image.naturalWidth*scale);
+    const h = src.height = Math.round(image.naturalHeight*scale);
+    const ctx = src.getContext('2d');
+    ctx.drawImage(image,0,0,w,h);
+    const pixels = ctx.getImageData(0,0,w,h).data;
+    const points = quad.map(([x,y]) => [x*w,y*h]);
+    const edges = points.map(([x,y],i) => {
+      const [u,v] = points[(i+1)%4];
+      const dx = u-x, dy = v-y;
+      const length = Math.hypot(dx,dy);
+      const nx = -dy/length, ny = dx/length;
+      const radius = Math.max(4, Math.round(Math.min(w,h)*.022));
+      const offsets = [];
+      for (let k=5; k<=45; k++) {
+        const t = k/50, cx = x+dx*t, cy = y+dy*t;
+        const sample = d => {
+          const col = Math.round(cx+nx*d), row = Math.round(cy+ny*d);
+          if (col<0 || col>=w || row<0 || row>=h) return NaN;
+          return pixels[(row*w+col)*4+1];
+        };
+        let best = 10, offset;
+        for (let d=-radius; d<=radius; d++) {
+          const score = Math.abs(sample(d+1)-sample(d-1)) + .35*Math.abs(sample(d+2)-sample(d-2)) - Math.abs(d)*.35;
+          if (score>best) { best=score; offset=d; }
+        }
+        if (offset !== undefined) offsets.push([t,offset]);
+      }
+      const median = values => values.sort((a,b)=>a-b)[Math.floor(values.length/2)];
+      const slopes = [];
+      for (const [t,d] of offsets) for (const [s,e] of offsets) {
+        if (s-t>.3) slopes.push((e-d)/(s-t));
+      }
+      if (offsets.length<21 || !slopes.length) return null;
+      const slope = median(slopes);
+      const start = median(offsets.map(([t,d])=>d-slope*t));
+      if (offsets.filter(([t,d])=>Math.abs(d-start-slope*t)<3).length<20) return null;
+      return [x+nx*start,y+ny*start,dx+nx*slope,dy+ny*slope];
+    });
+    if (edges.some(edge=>!edge)) return quad;
+    const result = edges.map(([x,y,dx,dy],i) => {
+      const [u,v,du,dv] = edges[(i+3)%4];
+      const t = ((u-x)*dv-(v-y)*du)/(dx*dv-dy*du);
+      return [(x+dx*t)/w,(y+dy*t)/h];
+    });
+    return valid(result) ? result : quad;
   }
 
   // Project a unit rectangle onto the four corners; invert the same transform
-  // for the OCR markers. A narrow border protects the rounded card corners.
+  // for the OCR markers. Sample just inside the edge to exclude surface pixels.
   function projection([a,b,c,d]) {
     const dx = a[0]-b[0]+c[0]-d[0], dy = a[1]-b[1]+c[1]-d[1];
     const bx = b[0]-c[0], by = b[1]-c[1], dx2 = d[0]-c[0], dy2 = d[1]-c[1];
@@ -100,7 +153,7 @@
     const g = (dx*dy2-dy*dx2)/det, h = (bx*dy-by*dx)/det;
     const m = b[0]*(1+g)-a[0], n = d[0]*(1+h)-a[0];
     const p = b[1]*(1+g)-a[1], q = d[1]*(1+h)-a[1];
-    const pad = .023;
+    const pad = -.004;
     return {
       a, m, n, p, q, g, h, pad,
       map(x,y) {
@@ -144,16 +197,11 @@
   }
 
   function render(image, quad, thumbnail) {
+    if (!valid(quad)) return null;
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const iw = image.naturalWidth, ih = image.naturalHeight;
-    if (!quad) {
-      if (thumbnail) return null;
-      const scale = Math.min(1, 2200 / Math.max(iw, ih));
-      canvas.width = Math.round(iw * scale);
-      canvas.height = Math.round(ih * scale);
-      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    } else {
+    {
       const src = document.createElement('canvas');
       const scale = Math.min(1, (thumbnail ? 880 : 3000) / Math.max(iw, ih));
       const sw = src.width = Math.round(iw*scale), sh = src.height = Math.round(ih*scale);
@@ -188,6 +236,11 @@
       ctx.putImageData(result, 0, 0);
     }
     if (!thumbnail) enhance(ctx, canvas.width, canvas.height);
+    // Remove the small triangles of table visible beyond physical card corners.
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.beginPath();
+    ctx.roundRect(0, 0, canvas.width, canvas.height, canvas.height * .062);
+    ctx.fill();
     return canvas;
   }
   function valid(points) {
@@ -198,5 +251,5 @@
       return (u-x)*(t-y) - (v-y)*(s-x) > .025;
     });
   }
-  window.CardScan = { detect, render, projection, valid };
+  window.CardScan = { detect, refine, render, projection, valid };
 })();

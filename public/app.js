@@ -345,7 +345,7 @@ function renderSidePreview() {
   const visible = sides.filter(([, , dataUrl]) => dataUrl);
   $('#sidePreview').innerHTML = visible.map(([side, label, dataUrl]) => `
     <div class="side-preview-card">
-      <img src="${dataUrl}" alt="${label}">
+      <div class="mulkiya-thumb capture-thumb"><img src="${dataUrl}" alt="${label}"></div>
       <span>${label}</span>
       <small>Captured</small>
     </div>
@@ -841,7 +841,7 @@ function renderSelectedIntake(record = selectedRecord()) {
       ${uploadedMulkiya.map((photo) => `
         <button type="button" class="mulkiya-card" data-mulkiya-url="${esc(photo.url)}" data-mulkiya-title="${esc(photo.title)}" aria-label="Enlarge ${esc(photo.title)}">
           <span class="mulkiya-thumb">
-            <img src="${esc(photo.url)}" alt="${esc(photo.title)}" loading="lazy">
+            <img src="${esc(photo.url)}" data-corners="${esc(JSON.stringify(photo.corners || null))}" alt="${esc(photo.title)}" loading="lazy">
           </span>
           <span class="mulkiya-caption"><strong>${esc(photo.label)}</strong><span aria-hidden="true">↗</span></span>
         </button>
@@ -1127,15 +1127,31 @@ function displayScan(image) {
   const frame = image.parentElement;
   if (image.id) requestAnimationFrame(drawCardArrows);
   frame.querySelector('canvas')?.remove();
-  if (new URL(image.src).origin !== location.origin) return;
+  const capture = frame.classList.contains('capture-thumb');
+  if (!capture && new URL(image.src).origin !== location.origin) return;
   if (!window.CardScan || !image.naturalWidth) return;
+  if (capture) {
+    const preview = CardScan.render(image, CardScan.detect(image), true);
+    if (preview) frame.append(preview);
+    else frame.classList.add('needs-crop');
+    return;
+  }
   if (!cardCorners.has(image.src)) {
     if (cardCorners.size >= 60) cardCorners.delete(cardCorners.keys().next().value);
     let saved;
     try { saved = JSON.parse(localStorage.getItem(cropKey(image))); } catch {}
-    cardCorners.set(image.src, CardScan.valid(saved) ? saved : CardScan.detect(image));
+    const hint = image.id ? activeCard?.corners : JSON.parse(image.dataset.corners || 'null');
+    cardCorners.set(image.src, CardScan.valid(saved) ? saved : CardScan.detect(image) || CardScan.refine(image, hint));
+  }
+  if (image.id && !cardCorners.get(image.src) && CardScan.valid(activeCard?.corners)) {
+    const quad = CardScan.refine(image, activeCard.corners);
+    cardCorners.set(image.src, quad);
+    document.querySelectorAll('.mulkiya-thumb img').forEach(thumb => {
+      if (thumb.src === image.src && thumb.naturalWidth) displayScan(thumb);
+    });
   }
   const cropped = CardScan.render(image, cardCorners.get(image.src), !image.id);
+  frame.classList.toggle('needs-crop', !cropped);
   if (!cropped) return;
   cropped.setAttribute('role', 'img');
   cropped.setAttribute('aria-label', image.alt);
@@ -1228,12 +1244,7 @@ function drawCardArrows() {
   const scan = $('#mulkiyaViewerStage canvas') || image;
   const [width, height] = scan === image ? [image.naturalWidth, image.naturalHeight] : [scan.width, scan.height];
   const map = scan.mapPoint || ((x,y) => [x,y]);
-  if (scan.mapPoint && Object.values(activeCard.positions).some(([y1,x1,y2,x2]) =>
-    [map(x1/1000,y1/1000), map(x2/1000,y2/1000)].flat().some(v => v < 0 || v > 1))) {
-    scan.replaceWith(CardScan.render(image, null, false));
-    requestAnimationFrame(drawCardArrows);
-    return;
-  }
+  if (scan === image) return;
   const frame = scan.getBoundingClientRect();
   const origin = svg.getBoundingClientRect();
   const scale = Math.min(frame.width / width, frame.height / height);
@@ -1251,6 +1262,7 @@ function drawCardArrows() {
     // Start just beside the printed text so the dot never hides a VIN digit.
     const direction = ex < origin.width / 2 ? -1 : 1;
     const [x,y] = map((direction < 0 ? x1 : x2)/1000, (y1+y2)/2000);
+    if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) continue;
     const edge = x * width * scale;
     const sx = x0 + Math.max(3, Math.min(width * scale - 3, edge + direction * 6));
     const sy = y0 + y * height * scale;
@@ -1325,7 +1337,7 @@ function showMulkiya(record, url) {
   function choose(photo) {
     endCrop();
     setReading(false);
-    const card = { fields, positions: {}, status: 'Locating printed fields with OCR…' };
+    const card = { fields, positions: {}, corners: photo.corners, status: 'Locating printed fields with OCR…' };
     activeCard = card;
     renderCardLabels(card);
     $('#ocrLines').replaceChildren();
@@ -1334,6 +1346,8 @@ function showMulkiya(record, url) {
       .then(result => {
         if (activeCard !== card) return;
         card.positions = result.positions || {};
+        card.corners = result.corners || photo.corners;
+        if (image.complete && image.naturalWidth && !cardCorners.get(image.src)) displayScan(image);
         card.status = '';
         renderCardLabels(card);
       }).catch(() => {
@@ -1344,6 +1358,7 @@ function showMulkiya(record, url) {
     const title = photo.side === 'back' ? 'Mulkiya back' : 'Mulkiya front';
     $('#mulkiyaViewerTitle').textContent = title;
     $('#mulkiyaViewerStage canvas')?.remove();
+    $('#mulkiyaViewerStage').classList.remove('needs-crop');
     image.alt = title;
     image.src = photo.url;
     [...sides.children].forEach((button, i) => button.setAttribute('aria-pressed', String(photos[i] === photo)));
