@@ -40,7 +40,7 @@
     return best.sort((a, b) => a.b - b.b);
   }
 
-  function detect(image) {
+  function detect(image, front = false) {
     const sample = document.createElement('canvas');
     const factor = 360 / Math.max(image.naturalWidth, image.naturalHeight);
     const w = sample.width = Math.round(image.naturalWidth * factor);
@@ -73,27 +73,28 @@
     for (const top of rows) for (const bottom of rows) {
       if (bottom.b - top.b < h * .14 || Math.abs(top.slope - bottom.slope) > .34) continue;
       for (const left of cols) for (const right of cols) {
-        if (right.b - left.b < w * .4 || Math.abs(left.slope - right.slope) > .4) continue;
+        if (right.b - left.b < w * (front ? .29 : .4) || Math.abs(left.slope - right.slope) > .4) continue;
         const q = [intersect(top,left), intersect(top,right), intersect(bottom,right), intersect(bottom,left)];
-        if (q.some(([x,y]) => x < 3 || y < 3 || x > w-4 || y > h-4)) continue;
+        const margin = front ? 0 : 3;
+        if (q.some(([x,y]) => x < margin || y < margin || x > w-1-margin || y > h-1-margin)) continue;
         const [a,b,c,d] = q.map((p,i) => distance(p,q[(i+1)%4]));
         const aspect = (a+c)/(b+d);
         if (aspect < 1.27 || aspect > 1.98 || Math.abs(a-c) > .24*(a+c) || Math.abs(b-d) > .24*(b+d)) continue;
         const area = (a+c)*(b+d)/4;
-        if (area < w*h*.09 || area <= best) continue;
+        if (area < w*h*(front ? .055 : .09) || area <= best) continue;
         const strength = Math.min(...q.map((p,i) => support(p,q[(i+1)%4])));
         const score = area * strength / (1 + Math.abs(aspect - ratio));
-        if (strength < .68 || score <= best) continue;
+        if (strength < (front ? .55 : .68) || score <= best) continue;
         best = score;
         quad = q.map(([x,y]) => [x/w,y/h]);
       }
     }
-    return quad && refine(image, quad);
+    return quad && refine(image, quad, front);
   }
 
   // Refit each candidate edge at higher resolution. Sample away from rounded
   // corners, discard outliers from text and intersect the four fitted lines.
-  function refine(image, quad) {
+  function refine(image, quad, front = false) {
     if (!valid(quad)) return null;
     const src = document.createElement('canvas');
     const scale = Math.min(1, 1350/Math.max(image.naturalWidth,image.naturalHeight));
@@ -135,7 +136,16 @@
       if (offsets.filter(([t,d])=>Math.abs(d-start-slope*t)<3).length<20) return null;
       return [x+nx*start,y+ny*start,dx+nx*slope,dy+ny*slope];
     });
-    if (edges.some(edge=>!edge)) return quad;
+    if (edges.some(edge=>!edge)) {
+      if (!front) return quad;
+      // A glare spot can hide one edge. Retain its supplied endpoints and
+      // still correct the remaining three edges independently.
+      edges.forEach((line,i) => {
+        if (line) return;
+        const [x,y] = points[i], [u,v] = points[(i+1)%4];
+        edges[i] = [x,y,u-x,v-y];
+      });
+    }
     const result = edges.map(([x,y,dx,dy],i) => {
       const [u,v,du,dv] = edges[(i+3)%4];
       const t = ((u-x)*dv-(v-y)*du)/(dx*dv-dy*du);
@@ -251,5 +261,27 @@
       return (u-x)*(t-y) - (v-y)*(s-x) > .025;
     });
   }
-  window.CardScan = { detect, refine, render, projection, valid };
+  // A printed rule or a shadow can look like the card outline. Compare all
+  // four corners with the OCR outline before accepting a front-side crop.
+  function frontCrop(image, local, hint, positions = {}) {
+    if (!valid(hint)) return local;
+    const candidate = refine(image, hint, true);
+    if (!valid(local)) return candidate;
+    const covers = quad => {
+      const { map } = projection(quad);
+      return Object.values(positions).every(([y1,x1,y2,x2]) => {
+        const [x,y] = map((x1+x2)/2000, (y1+y2)/2000);
+        return x >= 0 && x <= 1 && y >= 0 && y <= 1;
+      });
+    };
+    if (!covers(candidate)) return local;
+    const w = image.naturalWidth, h = image.naturalHeight;
+    const physical = points => points.map(([x,y]) => [x*w,y*h]);
+    const [a,b,c,d] = physical(candidate);
+    const aspect = (distance(a,b)+distance(c,d))/(distance(a,d)+distance(b,c));
+    if (aspect < 1.15 || aspect > 2.1) return local;
+    const difference = Math.max(...physical(local).map((point,i) => distance(point,[a,b,c,d][i])));
+    return !covers(local) || difference > distance(a,b)*.065 ? candidate : local;
+  }
+  window.CardScan = { detect, refine, render, projection, valid, frontCrop };
 })();
