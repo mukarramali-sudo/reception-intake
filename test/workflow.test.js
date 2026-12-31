@@ -31,6 +31,14 @@ function serverHarness(initialRecords = [], fetch) {
   express.json = express.static = () => () => {};
   const multer = () => ({ fields: () => () => {}, single: () => () => {} });
   multer.memoryStorage = () => ({});
+  const extractor = {
+    extractMulkia: async () => details(), inspectVehicle: async () => inspection(),
+    locateCalls: 0,
+    locateMulkiyaFields: async () => {
+      extractor.locateCalls++;
+      return { positions: { chassisNo: [410, 90, 450, 610] }, corners: [[.1, .1], [.9, .1], [.9, .9], [.1, .9]] };
+    },
+  };
   const module = { exports: {} };
   const code = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
   const context = {
@@ -45,18 +53,21 @@ function serverHarness(initialRecords = [], fetch) {
       if (name === 'crypto') return crypto;
       if (name === './workflow') return require('../workflow');
       if (name === './vehicle-identity') return { enrichVehicleIdentity: async (value) => value };
-      if (name === './extractor') return { extractMulkia: async () => details(), inspectVehicle: async () => inspection() };
+      if (name === './extractor') return extractor;
       throw new Error(`Unexpected dependency: ${name}`);
     },
   };
   vm.runInNewContext(code + '\nmodule.exports.test = { recordsReady, saveRecord, receptionProjection, customerProjection, createJob, findPendingDriverIntake, getRecords: () => records };', context);
-  return { routes, ...module.exports.test };
+  return { routes, extractor, ...module.exports.test };
 }
 function response() {
   return {
-    statusCode: 200, body: null,
+    statusCode: 200, body: null, headers: {},
     status(code) { this.statusCode = code; return this; },
+    setHeader(name, value) { this.headers[name.toLowerCase()] = value; return this; },
+    type(value) { this.headers['content-type'] = value; return this; },
     json(body) { this.body = body; return this; },
+    send(body) { this.body = body; return this; },
     end() { return this; },
   };
 }
@@ -208,4 +219,81 @@ test('failed update keeps the previous version and its photo status', async () =
   await assert.rejects(server.saveRecord({ ...old, files: images() }, old), /did not confirm/);
   assert.equal(server.getRecords()[0], old);
   assert.equal(photoEvidence(old).count, 0);
+});
+
+test('saved card crop is computed once, reused on refresh and kept out of the customer API', async () => {
+  const server = serverHarness([scanned()]);
+  await server.recordsReady;
+  const fieldsRoute = server.routes.get('POST /api/intakes/:id/mulkiya/:side/fields');
+  const cropRoute = server.routes.get('POST /api/intakes/:id/mulkiya/:side/crop');
+  const imageRoute = server.routes.get('GET /api/intakes/:id/mulkiya/:side/crop');
+  const id = 'INT-TEST';
+  const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(32, 7)]);
+  const quad = [[.08, .12], [.92, .1], [.9, .88], [.1, .9]];
+  const plain = (value) => JSON.parse(JSON.stringify(value));
+
+  const firstFields = response();
+  await fieldsRoute({ params: { id, side: 'front' } }, firstFields);
+  assert.equal(firstFields.statusCode, 200);
+  assert.deepEqual(plain(firstFields.body.positions), { chassisNo: [410, 90, 450, 610] });
+  assert.equal(firstFields.body.version, undefined);
+  assert.equal(server.extractor.locateCalls, 1);
+
+  const invalid = response();
+  await cropRoute({ params: { id, side: 'front' }, body: { corners: JSON.stringify([[0, 0]]) }, file: { mimetype: 'image/png', buffer: png } }, invalid);
+  assert.equal(invalid.statusCode, 400);
+  assert.equal(server.getRecords()[0].files.mulkiyaFrontScan, undefined);
+
+  const saved = response();
+  await cropRoute({ params: { id, side: 'front' }, body: { corners: JSON.stringify(quad) }, file: { mimetype: 'image/png', buffer: png } }, saved);
+  assert.equal(saved.statusCode, 200);
+  assert.ok(saved.body.version);
+  assert.deepEqual(plain(saved.body.corners), quad);
+  assert.deepEqual(plain(saved.body.positions), { chassisNo: [410, 90, 450, 610] });
+  assert.equal(saved.body.url, `/api/intakes/${id}/mulkiya/front/crop?v=${saved.body.version}`);
+
+  const refreshedFields = response();
+  await fieldsRoute({ params: { id, side: 'front' } }, refreshedFields);
+  assert.equal(refreshedFields.body.version, saved.body.version);
+  assert.equal(refreshedFields.body.url, saved.body.url);
+  assert.equal(server.extractor.locateCalls, 1, 'saved scan must not call OCR again');
+
+  const duplicate = response();
+  await cropRoute({ params: { id, side: 'front' }, body: { corners: JSON.stringify(quad) }, file: { mimetype: 'image/png', buffer: png } }, duplicate);
+  assert.equal(duplicate.body.version, saved.body.version, 'automatic retry must not replace the saved crop');
+
+  const image = response();
+  await imageRoute({ params: { id, side: 'front' }, query: { v: saved.body.version } }, image);
+  assert.ok(Buffer.isBuffer(image.body));
+  assert.deepEqual(image.body, png);
+  assert.match(image.headers['cache-control'], /private/);
+
+  const stale = response();
+  await imageRoute({ params: { id, side: 'front' }, query: { v: 'old-version' } }, stale);
+  assert.equal(stale.statusCode, 404);
+
+  const projection = server.receptionProjection(server.getRecords()[0]);
+  const front = projection.mulkiyaPhotos.find((photo) => photo.side === 'front');
+  assert.equal(front.scan.version, saved.body.version);
+  assert.deepEqual(plain(front.scan.positions), { chassisNo: [410, 90, 450, 610] });
+  assert.equal(projection.mulkiyaPhotos.find((photo) => photo.side === 'back').scan, null);
+
+  const customer = JSON.stringify(server.customerProjection(server.getRecords()[0]));
+  for (const privateValue of [saved.body.version, 'mulkiyaFrontScan', '/crop', 'corners', 'positions']) {
+    assert.equal(customer.includes(privateValue), false);
+  }
+
+  const replaced = response();
+  const manual = [[.05, .05], [.95, .05], [.95, .95], [.05, .95]];
+  await cropRoute({ params: { id, side: 'front' }, body: { corners: JSON.stringify(manual), replace: saved.body.version }, file: { mimetype: 'image/png', buffer: png } }, replaced);
+  assert.equal(replaced.statusCode, 200);
+  assert.notEqual(replaced.body.version, saved.body.version);
+  assert.deepEqual(plain(replaced.body.corners), manual);
+  const staleAfterReplace = response();
+  await imageRoute({ params: { id, side: 'front' }, query: { v: saved.body.version } }, staleAfterReplace);
+  assert.equal(staleAfterReplace.statusCode, 404);
+
+  const conflict = response();
+  await cropRoute({ params: { id, side: 'front' }, body: { corners: JSON.stringify(quad), replace: saved.body.version }, file: { mimetype: 'image/png', buffer: png } }, conflict);
+  assert.equal(conflict.statusCode, 409);
 });
