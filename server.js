@@ -314,6 +314,7 @@ function receptionProjection(record) {
     }),
     mulkiyaPhotos: mulkiyaSides.map(([side, key]) => ({
       side,
+      scan: scanInfo(record, side),
       corners: details.cardCorners?.[side] || null,
       available: Boolean(record.files?.[key]?.data),
       url: record.files?.[key]?.data
@@ -842,6 +843,17 @@ app.get('/api/intakes/:id/photos/:slot', requireReception, (request, response) =
 
 // Keep positions private and tied to the exact stored image, including for older scans.
 const fieldMaps = new WeakMap();
+function cardKey(side) {
+  return side === 'front' ? 'mulkiyaFront' : side === 'back' ? 'mulkiyaBack' : null;
+}
+function scanInfo(record, side) {
+  const scan = record.files?.[`${cardKey(side)}Scan`];
+  if (!scan) return null;
+  return {
+    version: scan.version, corners: scan.corners, positions: scan.positions,
+    url: scan.data ? `/api/intakes/${encodeURIComponent(record.id)}/mulkiya/${side}/crop?v=${scan.version}` : null,
+  };
+}
 app.post('/api/intakes/:id/mulkiya/:side/fields', requireReception, async (request, response) => {
   const record = records.find(item => item.id === request.params.id);
   const { side } = request.params;
@@ -849,6 +861,8 @@ app.post('/api/intakes/:id/mulkiya/:side/fields', requireReception, async (reque
     : side === 'back' ? record?.files?.mulkiyaBack : null;
   if (!file?.data) return response.status(404).json({ error: 'Card side unavailable.' });
   response.setHeader('Cache-Control', 'private, no-store');
+  const saved = scanInfo(record, side);
+  if (saved) return response.json(saved);
   try {
     if (!fieldMaps.has(file)) fieldMaps.set(file, locateMulkiyaFields(file, side, record.details));
     response.json(await fieldMaps.get(file));
@@ -856,6 +870,69 @@ app.post('/api/intakes/:id/mulkiya/:side/fields', requireReception, async (reque
     fieldMaps.delete(file);
     response.status(502).json({ error: 'Unable to locate the printed fields.' });
   }
+});
+
+// Serialize the two side saves against the latest intake revision. A delayed
+// automatic save must never overwrite a receptionist's manual crop.
+const cropWrites = new Map();
+app.post('/api/intakes/:id/mulkiya/:side/crop', requireReception, upload.single('crop'), async (request, response) => {
+  const { id, side } = request.params;
+  const key = cardKey(side);
+  const source = key && records.find(item => item.id === id)?.files?.[key];
+  if (!source?.data) return response.status(404).end();
+  let corners;
+  try { corners = JSON.parse(request.body?.corners); } catch { return response.status(400).end(); }
+  const bytes = request.file?.buffer;
+  if (corners !== null || bytes) {
+    if (!Array.isArray(corners) || corners.length !== 4 ||
+        !corners.every(p => Array.isArray(p) && p.length === 2 && p.every(n => Number.isFinite(n) && n >= 0 && n <= 1)) ||
+        request.file?.mimetype !== 'image/png' || bytes?.length < 24 ||
+        bytes?.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') {
+      return response.status(400).json({ error: 'Invalid card crop.' });
+    }
+  }
+  const write = (cropWrites.get(id) || Promise.resolve()).catch(() => {}).then(async () => {
+    const record = records.find(item => item.id === id);
+    if (record?.files?.[key] !== source) throw Object.assign(new Error('Card changed.'), { status: 409 });
+    const current = scanInfo(record, side);
+    if (current && !request.body.replace) return current;
+    if (current && request.body.replace !== current.version) throw Object.assign(new Error('Crop changed.'), { status: 409 });
+    let fields = current;
+    if (!fields) {
+      try {
+        if (!fieldMaps.has(source)) fieldMaps.set(source, locateMulkiyaFields(source, side, record.details));
+        fields = await fieldMaps.get(source);
+      } catch {
+        fieldMaps.delete(source);
+        fields = { positions: {} };
+      }
+    }
+    const scan = {
+      version: crypto.randomBytes(10).toString('hex'), corners,
+      positions: fields?.positions || {}, data: bytes?.toString('base64') || null,
+    };
+    const draft = { ...record, files: { ...record.files, [`${key}Scan`]: scan } };
+    await saveRecord(draft, record);
+    return scanInfo(draft, side);
+  });
+  cropWrites.set(id, write);
+  try {
+    response.json(await write);
+  } catch (error) {
+    response.status(error.status || 503).json({ error: 'Could not save the crop. Please retry.' });
+  } finally {
+    if (cropWrites.get(id) === write) cropWrites.delete(id);
+  }
+});
+
+app.get('/api/intakes/:id/mulkiya/:side/crop', requireReception, (request, response) => {
+  const { id, side } = request.params;
+  const key = cardKey(side);
+  const scan = key && records.find(item => item.id === id)?.files?.[`${key}Scan`];
+  if (!scan?.data || scan.version !== request.query.v) return response.status(404).end();
+  response.setHeader('Cache-Control', 'private, max-age=300');
+  response.setHeader('X-Content-Type-Options', 'nosniff');
+  response.type('image/png').send(Buffer.from(scan.data, 'base64'));
 });
 
 app.get('/api/intakes/:id/mulkiya/:side', requireReception, (request, response) => {
