@@ -875,7 +875,7 @@ function renderSelectedIntake(record = selectedRecord()) {
         const sublabel = slot === 'odometer' && inspection.odometerKm
           ? `${esc(inspection.odometerKm)} km read`
           : 'Photo uploaded';
-        return `<button type="button" class="photo-card captured" data-photo-url="${esc(photo.url)}" data-photo-title="${esc(label)}" aria-label="Enlarge ${esc(label)} photo">
+        return `<button type="button" class="photo-card captured" data-photo-url="${esc(photo.url)}" data-photo-title="${esc(label)}" aria-haspopup="dialog" aria-controls="photoViewerDialog" aria-label="Enlarge ${esc(label)} photo">
           <span class="photo-thumb">${image}<span class="photo-state">✓</span></span>
           <strong>${esc(label)}</strong>
           <small>${sublabel}</small>
@@ -1137,9 +1137,11 @@ function closeMulkiyaViewer() {
   }, 190);
 }
 
+let photoCloseTimer;
 function openPhotoViewer(title, url) {
   const dialog = $('#photoViewerDialog');
   if (!dialog || !url) return;
+  clearTimeout(photoCloseTimer);
   dialog.classList.remove('closing');
   $('#photoViewerTitle').textContent = title || 'Vehicle photo';
   const image = $('#photoViewerImage');
@@ -1155,7 +1157,7 @@ function closePhotoViewer() {
     return;
   }
   dialog.classList.add('closing');
-  window.setTimeout(() => {
+  photoCloseTimer = window.setTimeout(() => {
     dialog.classList.remove('closing');
     if (dialog.open) dialog.close();
   }, 190);
@@ -1169,6 +1171,7 @@ $('#photoViewerDialog')?.addEventListener('click', (event) => {
   if (event.target === event.currentTarget) closePhotoViewer();
 });
 $('#photoViewerDialog')?.addEventListener('close', () => {
+  clearTimeout(photoCloseTimer);
   $('#photoViewerDialog').classList.remove('closing');
   $('#photoViewerImage').removeAttribute('src');
 });
