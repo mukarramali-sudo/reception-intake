@@ -1474,6 +1474,33 @@ body:has(.intake-dialog[open]) { overflow: hidden; }
   box-shadow: 0 30px 90px rgba(0, 0, 0, .45);
 }
 .mulkiya-viewer-dialog::backdrop { background: rgba(17, 17, 18, .74); backdrop-filter: blur(6px); }
+.mulkiya-viewer-dialog[open] { animation: mulkiya-dialog-in .46s cubic-bezier(.22, 1, .36, 1) both; }
+.mulkiya-viewer-dialog[open]::backdrop { animation: mulkiya-backdrop-in .38s cubic-bezier(.22, 1, .36, 1) both; }
+.mulkiya-viewer-dialog[open] .mulkiya-viewer { animation: mulkiya-content-in .5s cubic-bezier(.22, 1, .36, 1) both; }
+.mulkiya-viewer-dialog[open] .ocr-label { animation: mulkiya-label-in .42s cubic-bezier(.22, 1, .36, 1) both; }
+.mulkiya-viewer-dialog[open] .ocr-label:nth-child(2) { animation-delay: .05s; }
+.mulkiya-viewer-dialog[open] .ocr-label:nth-child(3) { animation-delay: .1s; }
+.mulkiya-viewer-dialog[open] .ocr-label:nth-child(4) { animation-delay: .15s; }
+.mulkiya-viewer-dialog.closing { animation: mulkiya-dialog-out .19s cubic-bezier(.4, 0, .2, 1) both; }
+.mulkiya-viewer-dialog.closing::backdrop { animation: mulkiya-backdrop-out .19s ease both; }
+@keyframes mulkiya-dialog-in {
+  from { opacity: 0; transform: translateY(18px) scale(.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes mulkiya-dialog-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(10px) scale(.96); }
+}
+@keyframes mulkiya-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mulkiya-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes mulkiya-content-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes mulkiya-label-in {
+  from { opacity: 0; transform: translateY(8px) scale(.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
 .mulkiya-viewer { display: flex; flex-direction: column; max-height: calc(100dvh - 24px); }
 .mulkiya-viewer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px 10px 18px; }
 .mulkiya-viewer-head strong { min-width: 0; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
@@ -1548,7 +1575,6 @@ body:has(.intake-dialog[open]) { overflow: hidden; }
   .scan-controls > button, .scan-controls #mulkiyaSides button { padding: 8px; font-size: 11px; }
 }
 #mulkiyaViewerStage canvas { filter: none; border-radius: 0; background: transparent; box-shadow: none; }
-.mulkiya-thumb img, #mulkiyaViewerStage:not(.show-original) img { visibility: hidden; }
 .side-preview-card .capture-thumb { width: 94px; max-width: 100%; }
 .side-preview-card .capture-thumb img { width: 100%; height: 100%; }
 .side-preview-card .capture-thumb.needs-crop::after { content: 'Captured'; }
@@ -1561,8 +1587,23 @@ body:has(.intake-dialog[open]) { overflow: hidden; }
 .mulkiya-gallery .needs-crop:not(.checking-crop)::after {
   inset: auto 0 0; padding: 3px; font-size: 10px; color: white; background: #111b;
 }
-.mulkiya-gallery .mulkiya-thumb { aspect-ratio: 85.6 / 53.98; background: transparent; }
+.mulkiya-gallery .mulkiya-thumb { aspect-ratio: 85.6 / 53.98; background: #efeeea; }
 .mulkiya-gallery .mulkiya-thumb canvas { position: absolute; inset: 0; filter: none; }
+.mulkiya-thumb.preparing { background: linear-gradient(100deg, #eceae4 20%, #f7f6f2 40%, #eceae4 60%); background-size: 220% 100%; animation: mulkiya-shimmer 1.15s linear infinite; }
+.mulkiya-thumb.preparing::after {
+  content: 'Preparing scan…'; position: absolute; inset: 0; display: grid; place-items: center;
+  color: #76746f; font-size: 11px; font-weight: 600;
+}
+@keyframes mulkiya-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .mulkiya-thumb.preparing,
+  .mulkiya-viewer-dialog[open],
+  .mulkiya-viewer-dialog[open]::backdrop,
+  .mulkiya-viewer-dialog[open] .mulkiya-viewer,
+  .mulkiya-viewer-dialog[open] .ocr-label,
+  .mulkiya-viewer-dialog.closing,
+  .mulkiya-viewer-dialog.closing::backdrop { animation: none; }
+}
 #mulkiyaViewerStage.needs-crop:not(.show-original) { position: relative; height: 116px; }
 #mulkiyaViewerStage.needs-crop:not(.show-original) img { display: none; }
 #mulkiyaViewerStage.needs-crop:not(.show-original)::after { content: 'Use Adjust crop to set the four corners, or select Enhanced to see the original.'; }
