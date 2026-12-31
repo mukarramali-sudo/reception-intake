@@ -447,7 +447,7 @@ function captureVideoFrame() {
   // Send the complete camera frame. The old centre crop could cut off a card
   // when a phone was held slightly off-centre, which made valid cards fail
   // before Gemini ever saw them.
-  const scale = Math.min(1, 1600 / width);
+  const scale = Math.min(1, 2560 / Math.max(width, height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(width * scale);
   canvas.height = Math.round(height * scale);
@@ -631,7 +631,7 @@ async function startCamera() {
   $('#cameraHint').textContent = 'Opening rear camera…';
   try {
     state.cameraStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1440 } },
       audio: false,
     });
     const video = $('#cameraVideo');
@@ -825,7 +825,11 @@ function renderSelectedIntake(record = selectedRecord()) {
       hint: photo.side === 'back' ? 'Vehicle & chassis' : 'Owner & plate',
       title: photo.side === 'back' ? 'Mulkiya back side' : 'Mulkiya front side',
     }));
-  $('#selectedMulkiya').innerHTML = uploadedMulkiya.length ? `
+  const gallery = $('#selectedMulkiya');
+  const galleryKey = JSON.stringify(uploadedMulkiya.map(photo => [photo.side, photo.url]));
+  if (gallery.dataset.scans !== galleryKey) {
+    gallery.dataset.scans = galleryKey;
+    gallery.innerHTML = uploadedMulkiya.length ? `
     <div class="selected-section-heading">
       <div>
         <p class="eyebrow">REGISTRATION CARD</p>
@@ -843,7 +847,8 @@ function renderSelectedIntake(record = selectedRecord()) {
         </button>
       `).join('')}
     </div>
-  ` : '';
+    ` : '';
+  }
 
   const uploadedPhotos = photos.filter(({ photo }) => photo?.available);
   $('#selectedPhotos').innerHTML = uploadedPhotos.length ? `
@@ -1113,76 +1118,105 @@ function closeMulkiyaViewer() {
   if (dialog?.open) dialog.close();
 }
 
-// Look for four strong straight edges with the proportions of an ID-1 card.
-// Only crop a display copy. An uncertain detection leaves the full scan available.
-function cardBounds(image) {
-  const sample = document.createElement('canvas');
-  const scale = 240 / Math.max(image.naturalWidth, image.naturalHeight);
-  const w = sample.width = Math.round(image.naturalWidth * scale);
-  const h = sample.height = Math.round(image.naturalHeight * scale);
-  if (Math.min(w, h) < 60) return null;
-  const ctx = sample.getContext('2d');
-  ctx.drawImage(image, 0, 0, w, h);
-  const pixels = ctx.getImageData(0, 0, w, h).data;
-  const columns = new Uint16Array(w);
-  const rows = new Uint16Array(h);
-  for (let y = 2; y < h - 2; y++) {
-    for (let x = 2; x < w - 2; x++) {
-      const i = 4 * (y * w + x) + 1;
-      if (Math.abs(pixels[i - 8] - pixels[i + 8]) > 32) columns[x]++;
-      if (Math.abs(pixels[i - 8 * w] - pixels[i + 8 * w]) > 32) rows[y]++;
-    }
-  }
-  function peaks(lines) {
-    const candidates = [];
-    for (const i of Array.from(lines.keys()).sort((a, b) => lines[b] - lines[a])) {
-      if (!lines[i] || candidates.length === 10) break;
-      if (candidates.every(j => Math.abs(j - i) > 5)) candidates.push(i);
-    }
-    return candidates.sort((a, b) => a - b);
-  }
-  const xs = peaks(columns);
-  const ys = peaks(rows);
-  let best = 0;
-  let bounds = null;
-  for (const left of xs) for (const right of xs) {
-    const width = right - left;
-    if (width < w * .45) continue;
-    for (const top of ys) for (const bottom of ys) {
-      const height = bottom - top;
-      if (height < h * .16 || Math.abs(width / height - 1.586) > .15) continue;
-      const strength = Math.min(columns[left] / height, columns[right] / height,
-        rows[top] / width, rows[bottom] / width);
-      const score = Math.min(1, strength) * width * height;
-      if (strength < .58 || score <= best) continue;
-      best = score;
-      const x = Math.max(0, left - 4);
-      const y = Math.max(0, top - 4);
-      bounds = [x, y, Math.min(w, right + 4) - x, Math.min(h, bottom + 4) - y]
-        .map((v, i) => v * (i % 2 ? image.naturalHeight / h : image.naturalWidth / w));
-    }
-  }
-  return bounds;
-}
+const cardCorners = new Map();
 
-document.addEventListener('load', event => {
-  const image = event.target;
-  if (!image.matches?.('.mulkiya-thumb img, #mulkiyaViewerImage')) return;
+function cropKey(image) {
+  return `cardCrop:${image.src}:${image.naturalWidth}x${image.naturalHeight}`;
+}
+function displayScan(image) {
   const frame = image.parentElement;
   if (image.id) requestAnimationFrame(drawCardArrows);
   frame.querySelector('canvas')?.remove();
   if (new URL(image.src).origin !== location.origin) return;
-  const bounds = cardBounds(image);
-  if (!bounds) return;
-  const cropped = document.createElement('canvas');
-  cropped.sourceBounds = bounds;
-  cropped.width = Math.min(Math.round(bounds[2]), image.id ? 1500 : 400);
-  cropped.height = Math.round(cropped.width * bounds[3] / bounds[2]);
+  if (!window.CardScan || !image.naturalWidth) return;
+  if (!cardCorners.has(image.src)) {
+    if (cardCorners.size >= 60) cardCorners.delete(cardCorners.keys().next().value);
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(cropKey(image))); } catch {}
+    cardCorners.set(image.src, CardScan.valid(saved) ? saved : CardScan.detect(image));
+  }
+  const cropped = CardScan.render(image, cardCorners.get(image.src), !image.id);
+  if (!cropped) return;
   cropped.setAttribute('role', 'img');
   cropped.setAttribute('aria-label', image.alt);
-  cropped.getContext('2d').drawImage(image, ...bounds, 0, 0, cropped.width, cropped.height);
   frame.append(cropped);
+}
+document.addEventListener('load', event => {
+  const image = event.target;
+  if (image.matches?.('.mulkiya-thumb img, #mulkiyaViewerImage')) displayScan(image);
 }, true);
+
+const editor = $('#cropEditor');
+const surface = $('#cropSurface');
+let handles = [];
+function paintCorners() {
+  surface.querySelector('polygon').setAttribute('points', handles.map(([x,y]) => `${x*1000},${y*1000}`).join(' '));
+  surface.querySelectorAll('button').forEach((button,i) => {
+    button.style.left = `${handles[i][0]*100}%`;
+    button.style.top = `${handles[i][1]*100}%`;
+  });
+  const valid = CardScan.valid(handles);
+  $('#cropApply').disabled = !valid;
+  $('#cropHint').textContent = valid ? 'Drag the dots to the four outer corners. Changes are saved on this device.'
+    : 'The corners overlap or are too close. Spread them around the card.';
+}
+function endCrop() {
+  editor.hidden = true;
+  surface.querySelector('img').removeAttribute('src');
+  handles = [];
+  requestAnimationFrame(drawCardArrows);
+}
+function initialCorners(quad) {
+  handles = (quad || [[.06,.06],[.94,.06],[.94,.94],[.06,.94]]).map(p => [...p]);
+  paintCorners();
+}
+['Top left','Top right','Bottom right','Bottom left'].forEach((name,i) => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.setAttribute('aria-label', `${name} corner, use arrow keys to move`);
+  const move = (x,y) => {
+    handles[i] = [x,y].map(v => Math.max(0, Math.min(1,v)));
+    paintCorners();
+  };
+  button.onpointerdown = event => button.setPointerCapture(event.pointerId);
+  button.onpointermove = event => {
+    if (!button.hasPointerCapture(event.pointerId)) return;
+    const rect = surface.getBoundingClientRect();
+    move((event.clientX-rect.left)/rect.width, (event.clientY-rect.top)/rect.height);
+  };
+  button.onkeydown = event => {
+    const delta = {ArrowUp:[0,-1], ArrowDown:[0,1], ArrowLeft:[-1,0], ArrowRight:[1,0]}[event.key];
+    if (!delta) return;
+    event.preventDefault();
+    move(handles[i][0]+delta[0]*.003, handles[i][1]+delta[1]*.003);
+  };
+  surface.append(button);
+});
+$('#scanAdjust').onclick = () => {
+  const image = $('#mulkiyaViewerImage');
+  if (!image.complete || !image.naturalWidth || !window.CardScan) return;
+  setReading(false);
+  setMulkiyaFilter(true);
+  surface.querySelector('img').src = image.src;
+  surface.style.aspectRatio = `${image.naturalWidth}/${image.naturalHeight}`;
+  surface.style.width = `min(100%, ${53*image.naturalWidth/image.naturalHeight}dvh)`;
+  editor.hidden = false;
+  initialCorners(cardCorners.get(image.src));
+  $('.mulkiya-viewer-body').scrollTop = 0;
+};
+$('#cropCancel').onclick = endCrop;
+$('#cropReset').onclick = () => initialCorners(CardScan.detect($('#mulkiyaViewerImage')));
+$('#cropApply').onclick = () => {
+  if (!CardScan.valid(handles)) return;
+  const image = $('#mulkiyaViewerImage');
+  cardCorners.set(image.src, handles);
+  try { localStorage.setItem(cropKey(image), JSON.stringify(handles)); } catch {}
+  endCrop();
+  displayScan(image);
+  document.querySelectorAll('.mulkiya-thumb img').forEach(thumb => {
+    if (thumb.src === image.src && thumb.naturalWidth) displayScan(thumb);
+  });
+};
 
 let activeCard;
 const arrowColors = ['#0767d7', '#008579', '#b87500', '#d13e36'];
@@ -1190,9 +1224,16 @@ function drawCardArrows() {
   const svg = $('#ocrLines');
   svg.replaceChildren();
   const image = $('#mulkiyaViewerImage');
-  if (!activeCard || !image.naturalWidth || !image.complete || $('#mulkiyaViewerStage').classList.contains('show-original')) return;
+  if (!activeCard || !image.naturalWidth || !image.complete || $('#mulkiyaViewerStage').matches('.show-original,.reading')) return;
   const scan = $('#mulkiyaViewerStage canvas') || image;
-  const [left, top, width, height] = scan.sourceBounds || [0, 0, image.naturalWidth, image.naturalHeight];
+  const [width, height] = scan === image ? [image.naturalWidth, image.naturalHeight] : [scan.width, scan.height];
+  const map = scan.mapPoint || ((x,y) => [x,y]);
+  if (scan.mapPoint && Object.values(activeCard.positions).some(([y1,x1,y2,x2]) =>
+    [map(x1/1000,y1/1000), map(x2/1000,y2/1000)].flat().some(v => v < 0 || v > 1))) {
+    scan.replaceWith(CardScan.render(image, null, false));
+    requestAnimationFrame(drawCardArrows);
+    return;
+  }
   const frame = scan.getBoundingClientRect();
   const origin = svg.getBoundingClientRect();
   const scale = Math.min(frame.width / width, frame.height / height);
@@ -1201,13 +1242,6 @@ function drawCardArrows() {
   const paths = [];
   for (const label of document.querySelectorAll('#cardDiagram [data-ocr]')) {
     const [y1, x1, y2, x2] = activeCard.positions[label.dataset.ocr];
-    const x = (x1 + x2) * image.naturalWidth / 2000 - left;
-    const y = (y1 + y2) * image.naturalHeight / 2000 - top;
-    if (x < 0 || y < 0 || x > width || y > height) {
-      // A detected crop excluded a confirmed value. Revert to the full frame.
-      if (scan !== image) { scan.remove(); requestAnimationFrame(drawCardArrows); }
-      return;
-    }
     const rect = label.getBoundingClientRect();
     const above = label.parentElement.id === 'ocrAbove';
     const sign = above ? -1 : 1;
@@ -1216,9 +1250,10 @@ function drawCardArrows() {
     const bend = ey - sign * 17;
     // Start just beside the printed text so the dot never hides a VIN digit.
     const direction = ex < origin.width / 2 ? -1 : 1;
-    const edge = ((direction < 0 ? x1 : x2) * image.naturalWidth / 1000 - left) * scale;
+    const [x,y] = map((direction < 0 ? x1 : x2)/1000, (y1+y2)/2000);
+    const edge = x * width * scale;
     const sx = x0 + Math.max(3, Math.min(width * scale - 3, edge + direction * 6));
-    const sy = y0 + y * scale;
+    const sy = y0 + y * height * scale;
     const lane = direction < 0 ? Math.max(5, x0 - 10) : Math.min(origin.width - 5, x0 + width * scale + 10);
     const color = label.style.getPropertyValue('--ink');
     paths.push(`<g stroke="${color}" fill="${color}">
@@ -1261,6 +1296,7 @@ function renderCardLabels(card, focusKey) {
 $('#mulkiyaDetails').addEventListener('click', event => {
   const trigger = event.target.closest('[data-trace]');
   if (!trigger || !activeCard) return;
+  setReading(false);
   setMulkiyaFilter(true);
   renderCardLabels(activeCard, trigger.dataset.trace);
   $('.mulkiya-viewer-body').scrollTop = 0;
@@ -1287,6 +1323,8 @@ function showMulkiya(record, url) {
   sides.replaceChildren();
   const image = $('#mulkiyaViewerImage');
   function choose(photo) {
+    endCrop();
+    setReading(false);
     const card = { fields, positions: {}, status: 'Locating printed fields with OCR…' };
     activeCard = card;
     renderCardLabels(card);
@@ -1323,6 +1361,16 @@ function showMulkiya(record, url) {
   $('.mulkiya-viewer-body').scrollTop = 0;
 }
 
+function setReading(reading) {
+  const stage = $('#mulkiyaViewerStage');
+  stage.classList.toggle('reading', reading);
+  stage.scrollLeft = stage.scrollTop = 0;
+  $('#scanZoom').textContent = reading ? 'Fit card' : 'Zoom in';
+  $('#scanZoom').setAttribute('aria-pressed', String(reading));
+  requestAnimationFrame(drawCardArrows);
+}
+$('#scanZoom').addEventListener('click', () => setReading(!$('#mulkiyaViewerStage').classList.contains('reading')));
+
 function setMulkiyaFilter(enhanced) {
   const stage = $('#mulkiyaViewerStage');
   const toggle = $('#mulkiyaFilterToggle');
@@ -1341,6 +1389,7 @@ function setMulkiyaFilter(enhanced) {
 
 $('#closeMulkiyaViewer')?.addEventListener('click', closeMulkiyaViewer);
 $('#mulkiyaViewerDialog').addEventListener('close', () => {
+  endCrop();
   activeCard = null;
   for (const id of ['ocrAbove', 'ocrBelow', 'ocrLines', 'ocrStatus']) $(`#${id}`).replaceChildren();
   $('#mulkiyaViewerImage').removeAttribute('src');

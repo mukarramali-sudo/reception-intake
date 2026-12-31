@@ -1,0 +1,202 @@
+// Display-only document scanner. Coordinates are fractions of the original photo.
+(() => {
+  const ratio = 85.6 / 53.98;
+  const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+  // Vote for whole edges, including sloping ones. Compare both sides of the
+  // edge so isolated lettering and internal rules don't dominate the vote.
+  function lines(pixels, w, h, vertical) {
+    const length = vertical ? h : w;
+    const depth = vertical ? w : h;
+    const at = (x, y) => pixels[vertical ? x * w + y : y * w + x];
+    const points = [];
+    for (let x = 2; x < length - 2; x++) {
+      for (let y = 3; y < depth - 3; y++) {
+        const diff = at(x, y + 2) - at(x, y - 2);
+        if (Math.abs(diff) < 14 || Math.abs(at(x + 2, y) - at(x - 2, y)) > Math.abs(diff)) continue;
+        points.push([x, y, Math.sign(diff)]);
+      }
+    }
+    const candidates = [];
+    const minimum = Math.min(w, h) * (vertical ? .16 : .26);
+    for (let step = -36; step <= 36; step++) {
+      const slope = step / 64;
+      const votes = new Int16Array(depth);
+      for (const [x, y, sign] of points) {
+        const b = Math.round(y - slope * (x - length / 2));
+        if (b >= 0 && b < depth) votes[b] += sign;
+      }
+      for (let b = 1; b < depth - 1; b++) {
+        const score = Math.abs(votes[b - 1] + votes[b] + votes[b + 1]) / 3;
+        if (score > minimum) candidates.push({ slope, b, score });
+      }
+    }
+    const best = [];
+    for (const line of candidates.sort((a, b) => b.score - a.score)) {
+      if (best.some(other => Math.abs(other.b - line.b) < 7 && Math.abs(other.slope - line.slope) < .1)) continue;
+      best.push(line);
+      if (best.length === 14) break;
+    }
+    return best.sort((a, b) => a.b - b.b);
+  }
+
+  function detect(image) {
+    const sample = document.createElement('canvas');
+    const factor = 360 / Math.max(image.naturalWidth, image.naturalHeight);
+    const w = sample.width = Math.round(image.naturalWidth * factor);
+    const h = sample.height = Math.round(image.naturalHeight * factor);
+    if (Math.min(w, h) < 75) return null;
+    const ctx = sample.getContext('2d');
+    ctx.drawImage(image, 0, 0, w, h);
+    const rgba = ctx.getImageData(0, 0, w, h).data;
+    const gray = new Uint8Array(w * h);
+    for (let i = 0; i < gray.length; i++) gray[i] = (rgba[i*4] + 2*rgba[i*4+1] + rgba[i*4+2]) / 4;
+    const rows = lines(gray, w, h, false);
+    const cols = lines(gray, w, h, true);
+    function intersect(row, col) {
+      const x = (col.b + col.slope * (row.b - h/2 - row.slope * w/2)) / (1 - col.slope * row.slope);
+      return [x, row.b + row.slope * (x - w/2)];
+    }
+    function support(a, b) {
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const scale = 3 / Math.hypot(dx, dy);
+      let count = 0;
+      for (let k = 2; k <= 38; k++) {
+        const x = a[0] + dx * k/40, y = a[1] + dy * k/40;
+        const before = gray[Math.round(y - dx*scale)*w + Math.round(x + dy*scale)];
+        const after = gray[Math.round(y + dx*scale)*w + Math.round(x - dy*scale)];
+        if (Math.abs(after - before) >= 14) count++;
+      }
+      return count / 37;
+    }
+    let best = 0, quad = null;
+    for (const top of rows) for (const bottom of rows) {
+      if (bottom.b - top.b < h * .14 || Math.abs(top.slope - bottom.slope) > .34) continue;
+      for (const left of cols) for (const right of cols) {
+        if (right.b - left.b < w * .4 || Math.abs(left.slope - right.slope) > .4) continue;
+        const q = [intersect(top,left), intersect(top,right), intersect(bottom,right), intersect(bottom,left)];
+        if (q.some(([x,y]) => x < 3 || y < 3 || x > w-4 || y > h-4)) continue;
+        const [a,b,c,d] = q.map((p,i) => distance(p,q[(i+1)%4]));
+        const aspect = (a+c)/(b+d);
+        if (aspect < 1.27 || aspect > 1.98 || Math.abs(a-c) > .24*(a+c) || Math.abs(b-d) > .24*(b+d)) continue;
+        const area = (a+c)*(b+d)/4;
+        if (area < w*h*.09 || area <= best) continue;
+        const strength = Math.min(...q.map((p,i) => support(p,q[(i+1)%4])));
+        const score = area * strength / (1 + Math.abs(aspect - ratio));
+        if (strength < .68 || score <= best) continue;
+        best = score;
+        quad = q.map(([x,y]) => [x/w,y/h]);
+      }
+    }
+    return quad;
+  }
+
+  // Project a unit rectangle onto the four corners; invert the same transform
+  // for the OCR markers. A narrow border protects the rounded card corners.
+  function projection([a,b,c,d]) {
+    const dx = a[0]-b[0]+c[0]-d[0], dy = a[1]-b[1]+c[1]-d[1];
+    const bx = b[0]-c[0], by = b[1]-c[1], dx2 = d[0]-c[0], dy2 = d[1]-c[1];
+    const det = bx*dy2 - by*dx2;
+    const g = (dx*dy2-dy*dx2)/det, h = (bx*dy-by*dx)/det;
+    const m = b[0]*(1+g)-a[0], n = d[0]*(1+h)-a[0];
+    const p = b[1]*(1+g)-a[1], q = d[1]*(1+h)-a[1];
+    const pad = .023;
+    return {
+      a, m, n, p, q, g, h, pad,
+      map(x,y) {
+        const A = m-x*g, B = n-x*h, C = p-y*g, D = q-y*h;
+        const denom = A*D-B*C;
+        const u = ((x-a[0])*D-(y-a[1])*B)/denom;
+        const v = ((y-a[1])*A-(x-a[0])*C)/denom;
+        return [(u+pad)/(1+2*pad), (v+pad)/(1+2*pad)];
+      },
+    };
+  }
+
+  function enhance(ctx, w, h) {
+    const soft = document.createElement('canvas');
+    soft.width = w;
+    soft.height = h;
+    const blur = soft.getContext('2d');
+    blur.filter = 'blur(1.2px)';
+    blur.drawImage(ctx.canvas, 0, 0);
+    const smooth = blur.getImageData(0, 0, w, h).data;
+    const picture = ctx.getImageData(0, 0, w, h);
+    const pixels = picture.data;
+    // Raise shadowed paper toward white and sharpen existing strokes only.
+    const light = document.createElement('canvas');
+    light.width = 24;
+    light.height = 16;
+    const small = light.getContext('2d');
+    small.imageSmoothingQuality = 'high';
+    small.drawImage(ctx.canvas, 0, 0, 24, 16);
+    blur.filter = 'none';
+    blur.drawImage(light, 0, 0, w, h);
+    const background = blur.getImageData(0, 0, w, h).data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const gain = Math.min(1.28, Math.max(1, 228 / Math.max(1, background[i+1])));
+      for (let j = i; j < i+3; j++) {
+        const detail = Math.max(-24, Math.min(24, (pixels[j]-smooth[j])*.55));
+        pixels[j] = (pixels[j]*gain - 128)*1.09 + 128 + detail;
+      }
+    }
+    ctx.putImageData(picture, 0, 0);
+  }
+
+  function render(image, quad, thumbnail) {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const iw = image.naturalWidth, ih = image.naturalHeight;
+    if (!quad) {
+      if (thumbnail) return null;
+      const scale = Math.min(1, 2200 / Math.max(iw, ih));
+      canvas.width = Math.round(iw * scale);
+      canvas.height = Math.round(ih * scale);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    } else {
+      const src = document.createElement('canvas');
+      const scale = Math.min(1, (thumbnail ? 880 : 3000) / Math.max(iw, ih));
+      const sw = src.width = Math.round(iw*scale), sh = src.height = Math.round(ih*scale);
+      const input = src.getContext('2d');
+      input.drawImage(image, 0, 0, sw, sh);
+      const raw = input.getImageData(0, 0, sw, sh).data;
+      const w = canvas.width = thumbnail ? 400 : Math.min(2100, Math.max(850, sw));
+      const hOut = canvas.height = Math.round(w / ratio);
+      const result = ctx.createImageData(w, hOut);
+      const out = result.data;
+      const { a,m,n,p,q,g,h,pad,map } = projection(quad);
+      canvas.mapPoint = map;
+      for (let y = 0, i = 0; y < hOut; y++) {
+        const v = (y+.5)/hOut*(1+2*pad)-pad;
+        for (let x = 0; x < w; x++, i += 4) {
+          const u = (x+.5)/w*(1+2*pad)-pad;
+          const div = 1 + g*u + h*v;
+          const sx = sw*(m*u+n*v+a[0])/div-.5, sy = sh*(p*u+q*v+a[1])/div-.5;
+          if (sx < 0 || sy < 0 || sx >= sw-1 || sy >= sh-1) {
+            out.fill(255, i, i+4);
+            continue;
+          }
+          const ix = Math.floor(sx), iy = Math.floor(sy), fx = sx-ix, fy = sy-iy;
+          const off = (iy*sw+ix)*4;
+          for (let j = 0; j < 3; j++) {
+            const k = off+j, l = k+sw*4;
+            out[i+j] = (1-fy)*((1-fx)*raw[k]+fx*raw[k+4]) + fy*((1-fx)*raw[l]+fx*raw[l+4]);
+          }
+          out[i+3] = 255;
+        }
+      }
+      ctx.putImageData(result, 0, 0);
+    }
+    if (!thumbnail) enhance(ctx, canvas.width, canvas.height);
+    return canvas;
+  }
+  function valid(points) {
+    if (!Array.isArray(points) || points.length !== 4 ||
+      !points.every(p => Array.isArray(p) && p.length === 2 && p.every(v => Number.isFinite(v) && v >= 0 && v <= 1))) return false;
+    return points.every(([x,y], i) => {
+      const [u,v] = points[(i+1)%4], [s,t] = points[(i+2)%4];
+      return (u-x)*(t-y) - (v-y)*(s-x) > .025;
+    });
+  }
+  window.CardScan = { detect, render, projection, valid };
+})();

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=DM+Sans:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/saro.css?v=card-arrows-2">
+  <link rel="stylesheet" href="/saro.css?v=scan-edges-3">
 </head>
 <body class="saro-app">
   <div class="saro-shell">
@@ -192,7 +192,22 @@
           </div>
           <div class="mulkiya-viewer-body">
             <div class="mulkiya-scan">
-              <div id="mulkiyaSides" aria-label="Card side" role="group"></div>
+              <div class="scan-controls">
+                <div id="mulkiyaSides" aria-label="Card side" role="group"></div>
+                <button id="scanZoom" type="button" aria-pressed="false">Zoom in</button>
+                <button id="scanAdjust" type="button">Adjust crop</button>
+              </div>
+              <div id="cropEditor" hidden>
+                <p id="cropHint" role="status">Drag each dot to a corner of the card. Leave all four edges visible.</p>
+                <div id="cropSurface"><img alt="Full Mulkiya for corner adjustment">
+                  <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><polygon/></svg>
+                </div>
+                <div class="scan-controls">
+                  <button type="button" id="cropCancel">Cancel</button>
+                  <button type="button" id="cropReset">Auto detect</button>
+                  <button type="button" id="cropApply">Apply crop</button>
+                </div>
+              </div>
               <div id="cardDiagram">
                 <div class="ocr-labels" id="ocrAbove"></div>
                 <div id="mulkiyaViewerStage" class="mulkiya-viewer-image-wrap"><img id="mulkiyaViewerImage" alt=""></div>
@@ -262,6 +277,7 @@
   </nav>
   <script src="/motion.js?v=saro-motion-v3"></script>
   <script src="/plates.js?v=uae-plates-v2"></script>
-  <script src="/app.js?v=card-arrows-2"></script>
+  <script src="/card-scan.js?v=scan-edges-3"></script>
+  <script src="/app.js?v=scan-edges-3"></script>
 </body>
 </html>

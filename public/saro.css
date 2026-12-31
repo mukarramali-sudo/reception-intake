@@ -1452,7 +1452,7 @@ body:has(.intake-dialog[open]) { overflow: hidden; }
 .mulkiya-card:hover { border-color: #d0d0ce; box-shadow: 0 12px 28px rgba(17, 17, 18, .09); transform: translateY(-1px); }
 .mulkiya-card:focus-visible { outline: 2px solid var(--saro-blue); outline-offset: 2px; }
 .mulkiya-thumb { position: relative; display: block; overflow: hidden; width: 100%; aspect-ratio: 1.6 / 1; border-radius: 9px; background: #f4f4f1; }
-.mulkiya-thumb img, .mulkiya-thumb canvas { display: block; width: 100%; height: 100%; object-fit: cover; filter: brightness(1.05) contrast(1.1) saturate(1.06); }
+.mulkiya-thumb img, .mulkiya-thumb canvas { display: block; width: 100%; height: 100%; object-fit: contain; filter: brightness(1.04) contrast(1.08); }
 .mulkiya-thumb:has(canvas) img, .mulkiya-viewer-image-wrap:not(.show-original):has(canvas) img,
 .mulkiya-viewer-image-wrap.show-original canvas { display: none; }
 .mulkiya-tag { position: absolute; top: 8px; left: 8px; padding: 4px 7px; border-radius: 999px; color: #fff; background: rgba(17, 17, 18, .72); font-size: 8px; font-weight: 800; letter-spacing: .09em; line-height: 1; backdrop-filter: blur(6px); }
@@ -1532,6 +1532,25 @@ body:has(.intake-dialog[open]) { overflow: hidden; }
 #ocrStatus { text-align: center; margin: 15px 0 6px; color: #424a5a; font-size: 12px; }
 .mulkiya-scan:has(.show-original) :is(.ocr-labels,#ocrLines,#ocrStatus) { display: none; }
 .mulkiya-scan .show-original img { max-height: 65dvh; }
+.scan-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; align-items: center; }
+.scan-controls #mulkiyaSides { margin: 10px 0; }
+.scan-controls > button { border: 1px solid #d4d4d1; border-radius: 20px; padding: 9px 12px; font: inherit; font-size: 12px; font-weight: 700; color: #111; background: white; cursor: pointer; }
+.mulkiya-viewer:has(#cropEditor:not([hidden])) :is(#cardDiagram,#ocrStatus,#mulkiyaViewerNote,#scanZoom,#scanAdjust,#mulkiyaFilterToggle,#mulkiyaDetails) { display: none; }
+#cropEditor { padding: 0 16px 15px; text-align: center; font-size: 13px; }
+#cropSurface { position: relative; margin: 26px auto; user-select: none; }
+#cropSurface :is(svg,img) { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#cropSurface polygon { fill: #0075ff10; stroke: #0075ff; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+#cropSurface button { position: absolute; width: 30px; height: 30px; background: #065effaa; border: 3px solid white; border-radius: 50%; transform: translate(-50%,-50%); cursor: grab; touch-action: none; box-shadow: 0 1px 6px #1118; }
+#cropApply { color: white; background: #171718; }
+#cropApply:disabled { opacity: .5; }
+@media (width < 460px) {
+  .scan-controls { gap: 4px; padding-bottom: 8px; }
+  .scan-controls > button, .scan-controls #mulkiyaSides button { padding: 8px; font-size: 11px; }
+}
+#mulkiyaViewerStage canvas { filter: none; border-radius: 3px; }
+#mulkiyaViewerStage.reading { display: block; overflow: auto; max-height: 62dvh; padding: 0; overscroll-behavior: contain; }
+#mulkiyaViewerStage.reading :is(img,canvas) { width: max(160%, 940px); max-width: none; height: auto; max-height: none; }
+.mulkiya-scan:has(.reading) :is(.ocr-labels,#ocrLines,#ocrStatus) { display: none; }
 #mulkiyaDetails button { background: none; border: none; color: #065ebf; font: inherit; padding: 0; cursor: pointer; text-align: left; }
 @media (width < 560px) {
   .ocr-label { display: block; position: relative; padding: 10px 6px 7px; text-align: center; font-size: 11px; }
