@@ -314,6 +314,7 @@ function receptionProjection(record) {
     }),
     mulkiyaPhotos: mulkiyaSides.map(([side, key]) => ({
       side,
+      corners: details.cardCorners?.[side] || null,
       available: Boolean(record.files?.[key]?.data),
       url: record.files?.[key]?.data
         ? `/api/intakes/${encodeURIComponent(record.id)}/mulkiya/${side}`
@@ -850,8 +851,7 @@ app.post('/api/intakes/:id/mulkiya/:side/fields', requireReception, async (reque
   response.setHeader('Cache-Control', 'private, no-store');
   try {
     if (!fieldMaps.has(file)) fieldMaps.set(file, locateMulkiyaFields(file, side, record.details));
-    const positions = await fieldMaps.get(file);
-    response.json({ positions });
+    response.json(await fieldMaps.get(file));
   } catch {
     fieldMaps.delete(file);
     response.status(502).json({ error: 'Unable to locate the printed fields.' });
