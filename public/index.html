@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=DM+Sans:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/saro.css?v=saved-scan-6">
+  <link rel="stylesheet" href="/saro.css?v=saved-scan-7">
 </head>
 <body class="saro-app">
   <div class="saro-shell">
@@ -222,6 +222,16 @@
         </div>
       </dialog>
 
+      <dialog id="photoViewerDialog" class="photo-viewer-dialog" aria-label="Vehicle photo">
+        <div class="photo-viewer">
+          <div class="photo-viewer-head">
+            <strong id="photoViewerTitle">Vehicle photo</strong>
+            <button id="closePhotoViewer" class="camera-close" type="button" aria-label="Close vehicle photo">x</button>
+          </div>
+          <div class="photo-viewer-body"><img id="photoViewerImage" alt=""></div>
+        </div>
+      </dialog>
+
       <section id="detailsPanel" class="details-panel hidden">
         <div class="section-heading"><div><p class="section-kicker">RECEPTION ONLY</p><h2>AI reading</h2><p>Private fields stay in the reception workspace.</p></div><div id="confidenceBadge" class="confidence-badge">Confidence pending</div></div>
         <div id="detailsGrid" class="details-grid"></div>
@@ -277,7 +287,7 @@
   </nav>
   <script src="/motion.js?v=saro-motion-v3"></script>
   <script src="/plates.js?v=uae-plates-v2"></script>
-  <script src="/card-scan.js?v=saved-scan-6"></script>
-  <script src="/app.js?v=saved-scan-6"></script>
+  <script src="/card-scan.js?v=saved-scan-7"></script>
+  <script src="/app.js?v=saved-scan-7"></script>
 </body>
 </html>

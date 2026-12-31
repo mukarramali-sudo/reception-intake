@@ -875,11 +875,11 @@ function renderSelectedIntake(record = selectedRecord()) {
         const sublabel = slot === 'odometer' && inspection.odometerKm
           ? `${esc(inspection.odometerKm)} km read`
           : 'Photo uploaded';
-        return `<div class="photo-card captured">
-          <div class="photo-thumb">${image}<span class="photo-state">✓</span></div>
+        return `<button type="button" class="photo-card captured" data-photo-url="${esc(photo.url)}" data-photo-title="${esc(label)}" aria-label="Enlarge ${esc(label)} photo">
+          <span class="photo-thumb">${image}<span class="photo-state">✓</span></span>
           <strong>${esc(label)}</strong>
           <small>${sublabel}</small>
-        </div>`;
+        </button>`;
       }).join('')}
     </div>
   ` : `<div class="vehicle-photo-empty"><strong>Awaiting vehicle photos · 0 / 5 uploaded</strong><span>${record.needsMulkiya ? 'Upload the registration card and vehicle photos to continue.' : 'The Mulkiya scan is saved. The driver still needs to upload the front, rear, left, right and odometer photos.'}</span></div>`;
@@ -1136,6 +1136,42 @@ function closeMulkiyaViewer() {
     if (dialog.open) dialog.close();
   }, 190);
 }
+
+function openPhotoViewer(title, url) {
+  const dialog = $('#photoViewerDialog');
+  if (!dialog || !url) return;
+  dialog.classList.remove('closing');
+  $('#photoViewerTitle').textContent = title || 'Vehicle photo';
+  const image = $('#photoViewerImage');
+  image.alt = title ? `${title} photo` : 'Vehicle photo';
+  if (image.getAttribute('src') !== url) image.src = url;
+  if (!dialog.open) dialog.showModal();
+}
+function closePhotoViewer() {
+  const dialog = $('#photoViewerDialog');
+  if (!dialog?.open || dialog.classList.contains('closing')) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    dialog.close();
+    return;
+  }
+  dialog.classList.add('closing');
+  window.setTimeout(() => {
+    dialog.classList.remove('closing');
+    if (dialog.open) dialog.close();
+  }, 190);
+}
+$('#closePhotoViewer')?.addEventListener('click', closePhotoViewer);
+$('#photoViewerDialog')?.addEventListener('cancel', (event) => {
+  event.preventDefault();
+  closePhotoViewer();
+});
+$('#photoViewerDialog')?.addEventListener('click', (event) => {
+  if (event.target === event.currentTarget) closePhotoViewer();
+});
+$('#photoViewerDialog')?.addEventListener('close', () => {
+  $('#photoViewerDialog').classList.remove('closing');
+  $('#photoViewerImage').removeAttribute('src');
+});
 
 function openMulkiyaViewer() {
   const dialog = $('#mulkiyaViewerDialog');
@@ -1528,6 +1564,10 @@ document.addEventListener('click', (event) => {
   if (filterButton) setQueueFilter(filterButton.dataset.queueFilter);
   const recordButton = event.target.closest('[data-record-id]');
   if (recordButton) selectRecord(recordButton.dataset.recordId);
+  const vehiclePhoto = event.target.closest('[data-photo-url]');
+  if (vehiclePhoto) {
+    openPhotoViewer(vehiclePhoto.dataset.photoTitle, vehiclePhoto.dataset.photoUrl);
+  }
   const mulkiyaButton = event.target.closest('[data-mulkiya-url]');
   if (mulkiyaButton) {
     const record = selectedRecord();

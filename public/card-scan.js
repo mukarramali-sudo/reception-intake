@@ -19,7 +19,9 @@
     }
     const candidates = [];
     const minimum = Math.min(w, h) * (vertical ? .16 : .26);
-    for (let step = -36; step <= 36; step++) {
+    // Reception photos are held nearly level. Ignore very oblique lines:
+    // they are wood grain and table texture, not card edges.
+    for (let step = -20; step <= 20; step++) {
       const slope = step / 64;
       const votes = new Int16Array(depth);
       for (const [x, y, sign] of points) {
@@ -33,9 +35,9 @@
     }
     const best = [];
     for (const line of candidates.sort((a, b) => b.score - a.score)) {
-      if (best.some(other => Math.abs(other.b - line.b) < 7 && Math.abs(other.slope - line.slope) < .1)) continue;
+      if (best.some(other => Math.abs(other.b - line.b) < 4 && Math.abs(other.slope - line.slope) < .05)) continue;
       best.push(line);
-      if (best.length === 14) break;
+      if (best.length === 24) break;
     }
     return best.sort((a, b) => a.b - b.b);
   }
@@ -70,6 +72,7 @@
       return count / 37;
     }
     let best = 0, quad = null;
+    const floor = front ? .45 : .62;
     for (const top of rows) for (const bottom of rows) {
       if (bottom.b - top.b < h * .14 || Math.abs(top.slope - bottom.slope) > .34) continue;
       for (const left of cols) for (const right of cols) {
@@ -81,15 +84,27 @@
         const aspect = (a+c)/(b+d);
         if (aspect < 1.27 || aspect > 1.98 || Math.abs(a-c) > .24*(a+c) || Math.abs(b-d) > .24*(b+d)) continue;
         const area = (a+c)*(b+d)/4;
-        if (area < w*h*(front ? .055 : .09) || area <= best) continue;
-        const strength = Math.min(...q.map((p,i) => support(p,q[(i+1)%4])));
-        const score = area * strength / (1 + Math.abs(aspect - ratio));
-        if (strength < (front ? .55 : .68) || score <= best) continue;
+        if (area < w*h*(front ? .055 : .09)) continue;
+        // Check the strongest edges first; weak candidates are dropped early.
+        const sTop = support(q[0], q[1]); if (sTop < floor) continue;
+        const sRight = support(q[1], q[2]); if (sRight < floor) continue;
+        const sBottom = support(q[2], q[3]); if (sBottom < floor) continue;
+        const sLeft = support(q[3], q[0]); if (sLeft < floor) continue;
+        const strength = Math.min(sTop, sRight, sBottom, sLeft);
+        // Whole-line vote counts keep a faint, real card edge ahead of short
+        // bright table texture that happens to sit under one corner.
+        const votes = Math.pow(Math.max(1, top.score) * Math.max(1, bottom.score)
+          * Math.max(1, left.score) * Math.max(1, right.score), .25);
+        const score = area * strength * votes / (1 + Math.abs(aspect - ratio));
+        if (score <= best) continue;
         best = score;
-        quad = q.map(([x,y]) => [x/w,y/h]);
+        quad = q;
       }
     }
-    return quad && refine(image, quad, front);
+    if (!quad) return null;
+    const candidate = quad.map(([x,y]) => [x/w,y/h]);
+    const refined = refine(image, candidate, front);
+    return valid(refined) ? refined : candidate;
   }
 
   // Refit each candidate edge at higher resolution. Sample away from rounded
@@ -264,15 +279,21 @@
   // A printed rule or a shadow can look like the card outline. Compare all
   // four corners with the OCR outline before accepting a front-side crop.
   function frontCrop(image, local, hint, positions = {}) {
-    if (!valid(hint)) return local;
-    const candidate = refine(image, hint, true);
+    const candidate = valid(hint) ? refine(image, hint, true) : null;
     if (!valid(local)) return candidate;
+    const boxes = Object.values(positions || {}).filter(box => Array.isArray(box) && box.length === 4);
+    // A real crop must contain every corner of every OCR field box, not just
+    // the box centres: a table rule can leave the centre inside while the
+    // printed value itself runs off the edge of the crop.
     const covers = quad => {
+      if (!valid(quad)) return false;
+      if (!boxes.length) return true;
       const { map } = projection(quad);
-      return Object.values(positions).every(([y1,x1,y2,x2]) => {
-        const [x,y] = map((x1+x2)/2000, (y1+y2)/2000);
-        return x >= 0 && x <= 1 && y >= 0 && y <= 1;
-      });
+      const slack = .006;
+      return boxes.every(([y1,x1,y2,x2]) => [[x1,y1],[x2,y1],[x2,y2],[x1,y2]].every(([x,y]) => {
+        const [u,v] = map(x/1000, y/1000);
+        return u >= -slack && u <= 1 + slack && v >= -slack && v <= 1 + slack;
+      }));
     };
     if (!covers(candidate)) return local;
     const w = image.naturalWidth, h = image.naturalHeight;
