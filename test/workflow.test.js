@@ -168,10 +168,12 @@ test('OCR arrows use the requested image and reject conflicting or invalid field
     const content = JSON.parse(options.body).messages[1].content;
     assert.equal(content[1].text, 'Mulkiya back');
     assert.equal(content[2].image_url.url, 'data:image/jpeg;base64,YmFjaw==');
-    return Response.json({ choices: [{ message: { content: JSON.stringify({ fields }) } }] });
+    const corners = [[100,200],[900,200],[900,800],[100,800]];
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ fields, corners }) } }] });
   });
   const result = await locateMulkiyaFields({ mime: 'image/jpeg', data: 'YmFjaw==' }, 'back', details());
-  assert.deepEqual(result, { chassisNo: box });
+  assert.deepEqual(result.positions, { chassisNo: box });
+  assert.deepEqual(result.corners, [[.1,.2],[.9,.2],[.9,.8],[.1,.8]]);
 });
 
 test('database must acknowledge the correct row before the intake becomes visible', async () => {
